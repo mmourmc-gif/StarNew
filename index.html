@@ -171,6 +171,12 @@
     touch-action: none;
   }
   .orb-btn:active { transform: scale(0.95); }
+  @keyframes orbBreathe {
+    0%, 100% { transform: scale(1); filter: brightness(1); }
+    50% { transform: scale(1.03); filter: brightness(1.08); }
+  }
+  .orb-black { animation: orbBreathe 6s ease-in-out infinite; }
+  .orb-white { animation: orbBreathe 6s ease-in-out 3s infinite; }
   .orb-black {
     background: #0B0B0B; color: #F2F2F2;
     border: 1.5px solid #444444;
@@ -595,7 +601,8 @@
 
       <div class="card">
         <div class="card-header">
-          <span class="mono-label">CUSTOM ROLES // 自訂同心圓角色</span>
+          <span class="mono-label">CUSTOM ROLES // 自訂八維向度</span>
+          <button class="btn btn-sm" onclick="resetDefaultRoles()">恢復預設八大向度</button>
         </div>
         <div id="rolesManager" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;"></div>
         <div style="display:flex; gap:8px;">
@@ -717,11 +724,14 @@
       itemsMap = raw ? JSON.parse(raw) : {};
     } catch (e) { itemsMap = {}; }
 
-    if (!itemsMap['cfg_roles'] || (itemsMap['cfg_roles'].updatedAt === 1 && itemsMap['cfg_roles'].data?.roles?.length === 5)) {
+    const curRoles = itemsMap['cfg_roles']?.data?.roles || [];
+    const hasLegacyRoles = curRoles.some(r => r.id === 'r_work' || r.id === 'r_partner');
+    if (!itemsMap['cfg_roles'] || hasLegacyRoles) {
       itemsMap['cfg_roles'] = {
-        id: 'cfg_roles', kind: 'config', updatedAt: 2, deleted: false,
-        data: { roles: DEFAULT_ROLES }, dirty: false
+        id: 'cfg_roles', kind: 'config', updatedAt: Date.now(), deleted: false,
+        data: { roles: DEFAULT_ROLES }, dirty: true
       };
+      saveLocal();
     }
     if (!itemsMap['cfg_users']) {
       itemsMap['cfg_users'] = {
@@ -1186,8 +1196,13 @@
     // MA polylines
     const ma5Pts = candles.map((c, i) => `${(padL + step * (i + 0.5)).toFixed(1)},${yOf(c.ma5).toFixed(1)}`).join(' ');
     const ma14Pts = candles.map((c, i) => `${(padL + step * (i + 0.5)).toFixed(1)},${yOf(c.ma14).toFixed(1)}`).join(' ');
-    html += `<polyline fill="none" stroke="#A5C4D4" stroke-width="1.5" opacity="0.85" points="${ma5Pts}" />`;
-    html += `<polyline fill="none" stroke="#EAE68B" stroke-width="1.5" opacity="0.85" points="${ma14Pts}" />`;
+    const firstX = (padL + step * 0.5).toFixed(1);
+    const lastX = (padL + step * (candles.length - 0.5)).toFixed(1);
+    const baseChartY = (padT + chartH).toFixed(1);
+    html += `<defs><linearGradient id="maArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(234,230,139,0.16)" /><stop offset="100%" stop-color="rgba(234,230,139,0)" /></linearGradient></defs>`;
+    html += `<polygon fill="url(#maArea)" points="${firstX},${baseChartY} ${ma14Pts} ${lastX},${baseChartY}" />`;
+    html += `<polyline fill="none" stroke="#A5C4D4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" points="${ma5Pts}" />`;
+    html += `<polyline fill="none" stroke="#EAE68B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.9" points="${ma14Pts}" />`;
 
     // Candles & Volume
     const volBaseY = H - 20;
@@ -1240,44 +1255,63 @@
     renderChartView();
   };
 
+  function smoothClosedPath(pts, tension = 0.48) {
+    const n = pts.length;
+    if (n < 3) return '';
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const p3 = pts[(i + 2) % n];
+      const cp1x = p1.x + ((p2.x - p0.x) / 6) * (tension * 2);
+      const cp1y = p1.y + ((p2.y - p0.y) / 6) * (tension * 2);
+      const cp2x = p2.x - ((p3.x - p1.x) / 6) * (tension * 2);
+      const cp2y = p2.y - ((p3.y - p1.y) / 6) * (tension * 2);
+      d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    return d + ' Z';
+  }
+
   function drawBipolarOctagon(svgEl, roles, scores, interactive) {
     const cx = 160, cy = 160;
     const rOf = v => 68 + v * 9.6; // -5 -> 20, 0 -> 68, +5 -> 116
     const n = roles.length;
     if (n < 3) {
-      svgEl.innerHTML = `<text x="160" y="160" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個角色</text>`;
+      svgEl.innerHTML = `<text x="160" y="160" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
       return;
     }
 
     let html = `
       <defs>
-        <radialGradient id="gradPos" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="rgba(165,196,212,0.05)" />
-          <stop offset="100%" stop-color="rgba(165,196,212,0.28)" />
+        <radialGradient id="fluidPos" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="rgba(165,196,212,0.06)" />
+          <stop offset="65%" stop-color="rgba(165,196,212,0.22)" />
+          <stop offset="100%" stop-color="rgba(242,242,242,0.36)" />
         </radialGradient>
-        <radialGradient id="gradNeg" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="rgba(224,122,95,0.30)" />
-          <stop offset="100%" stop-color="rgba(224,122,95,0.08)" />
+        <radialGradient id="fluidNeg" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="rgba(224,122,95,0.38)" />
+          <stop offset="65%" stop-color="rgba(224,122,95,0.16)" />
+          <stop offset="100%" stop-color="rgba(165,196,212,0.05)" />
         </radialGradient>
+        <filter id="softGlow" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
       </defs>
     `;
 
-    // Concentric octagonal grid rings (-5, -2.5, 0, +2.5, +5)
+    // Soft concentric circular guides (-5, 0 baseline, +5)
     [-5, -2.5, 0, 2.5, 5].forEach(lv => {
       const r = rOf(lv);
-      const ringPts = roles.map((_, i) => {
-        const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-        return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
-      }).join(' ');
       const isZero = lv === 0;
-      html += `<polygon points="${ringPts}" fill="none"
-        stroke="${isZero ? '#5A6B75' : '#252525'}"
-        stroke-width="${isZero ? '1.4' : '1'}"
-        ${isZero ? 'stroke-dasharray="4,3"' : ''} />`;
+      html += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
+        stroke="${isZero ? 'rgba(165,196,212,0.45)' : 'rgba(255,255,255,0.06)'}"
+        stroke-width="${isZero ? '1.3' : '1'}"
+        ${isZero ? 'stroke-dasharray="3,4"' : ''} />`;
     });
 
-    // Axes lines
-    const polyPts = [];
+    const pts = [];
     const vectors = [];
     let netSum = 0;
 
@@ -1285,35 +1319,34 @@
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
       const val = Number(scores[r.id] || 0);
       netSum += val;
-      const rMin = rOf(-5), rMax = rOf(5), rZero = rOf(0), rVal = rOf(val);
-      const x1 = cx + Math.cos(a) * rMin, y1 = cy + Math.sin(a) * rMin;
-      const x2 = cx + Math.cos(a) * rMax, y2 = cy + Math.sin(a) * rMax;
-      html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#2A2A2A" stroke-width="1" />`;
+      const x1 = cx + Math.cos(a) * rOf(-5), y1 = cy + Math.sin(a) * rOf(-5);
+      const x2 = cx + Math.cos(a) * rOf(5), y2 = cy + Math.sin(a) * rOf(5);
+      html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(255,255,255,0.07)" stroke-width="1" />`;
 
-      const zx = cx + Math.cos(a) * rZero, zy = cy + Math.sin(a) * rZero;
-      const vx = cx + Math.cos(a) * rVal, vy = cy + Math.sin(a) * rVal;
-      polyPts.push(`${vx.toFixed(1)},${vy.toFixed(1)}`);
+      const zx = cx + Math.cos(a) * rOf(0), zy = cy + Math.sin(a) * rOf(0);
+      const vx = cx + Math.cos(a) * rOf(val), vy = cy + Math.sin(a) * rOf(val);
+      pts.push({ x: vx, y: vy });
       vectors.push({ role: r, a, val, zx, zy, vx, vy });
     });
 
-    // Main polygon fill
-    const fillUrl = netSum >= 0 ? 'url(#gradPos)' : 'url(#gradNeg)';
-    const strokeCol = netSum >= 0 ? '#A5C4D4' : '#E07A5F';
-    html += `<polygon points="${polyPts.join(' ')}" fill="${fillUrl}" stroke="${strokeCol}" stroke-width="1.8" stroke-linejoin="round" />`;
+    // Organic fluid spline path
+    const fluidD = smoothClosedPath(pts, 0.46);
+    const fillUrl = netSum >= 0 ? 'url(#fluidPos)' : 'url(#fluidNeg)';
+    const strokeCol = netSum >= 0 ? '#C8DCE6' : '#E5957E';
+    html += `<path d="${fluidD}" fill="${fillUrl}" stroke="${strokeCol}" stroke-width="2" filter="url(#softGlow)" />`;
 
-    // Individual axis polarity vectors (from 0-ring to vertex) & handles
+    // Soft glowing polarity vectors & draggable orbs
     vectors.forEach(v => {
       if (v.val !== 0) {
-        const vCol = v.val > 0 ? '#F2F2F2' : '#E07A5F';
-        html += `<line x1="${v.zx.toFixed(1)}" y1="${v.zy.toFixed(1)}" x2="${v.vx.toFixed(1)}" y2="${v.vy.toFixed(1)}" stroke="${vCol}" stroke-width="2.6" stroke-linecap="round" />`;
+        const vCol = v.val > 0 ? 'rgba(242,242,242,0.7)' : 'rgba(224,122,95,0.75)';
+        html += `<line x1="${v.zx.toFixed(1)}" y1="${v.zy.toFixed(1)}" x2="${v.vx.toFixed(1)}" y2="${v.vy.toFixed(1)}" stroke="${vCol}" stroke-width="2" stroke-linecap="round" />`;
       }
       const nodeCol = v.val > 0 ? '#F2F2F2' : v.val < 0 ? '#E07A5F' : '#8E8E93';
-      html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="${interactive ? 5.5 : 3.5}" fill="${nodeCol}" stroke="#111" stroke-width="1.5" />`;
+      html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="${interactive ? 6 : 4}" fill="${nodeCol}" stroke="#111" stroke-width="1.5" />`;
       if (interactive) {
-        html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="16" fill="transparent" data-axis-id="${v.role.id}" data-angle="${v.a}" style="cursor:grab;" />`;
+        html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="18" fill="transparent" data-axis-id="${v.role.id}" data-angle="${v.a}" style="cursor:grab;" />`;
       }
 
-      // Labels + value
       const lx = cx + Math.cos(v.a) * 138;
       const ly = cy + Math.sin(v.a) * 138;
       const valTag = v.val > 0 ? `+${v.val}` : `${v.val}`;
@@ -1321,9 +1354,8 @@
       html += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" fill="${nodeCol}" font-family="monospace" font-size="10" text-anchor="middle">${valTag}</text>`;
     });
 
-    // Center indicator
-    html += `<circle cx="${cx}" cy="${cy}" r="3" fill="#E63946" />`;
-    html += `<text x="${cx}" y="${cy + 14}" fill="#666" font-family="monospace" font-size="9.5" text-anchor="middle">${netSum > 0 ? '+' : ''}${netSum}</text>`;
+    html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#E63946" opacity="0.85" />`;
+    html += `<text x="${cx}" y="${cy + 16}" fill="#8E8E93" font-family="monospace" font-size="10" text-anchor="middle">${netSum > 0 ? '+' : ''}${netSum}</text>`;
     svgEl.innerHTML = html;
   }
 
@@ -1345,31 +1377,30 @@
         const found = octas.find(o => o.data.dateStr === selectedChartDate);
         if (found) {
           scores = found.data.scores || {};
-          if (cap) cap.textContent = `${selectedChartDate} 總結八角（外白 +5 / 基準 0 / 內黑 -5）`;
+          if (cap) cap.textContent = `${selectedChartDate} 總結圖式（外白 +5 / 基準 0 / 內黑 -5）`;
         } else {
-          if (cap) cap.textContent = `${selectedChartDate} 當日未封存八角形（顯示為 0）`;
+          if (cap) cap.textContent = `${selectedChartDate} 當日未封存圖式（顯示為 0）`;
         }
       } else {
-        // Average of all recorded octagons
         if (octas.length > 0) {
           roles.forEach(r => {
             const avg = octas.reduce((s, o) => s + Number(o.data.scores?.[r.id] || 0), 0) / octas.length;
             scores[r.id] = Math.round(avg * 10) / 10;
           });
-          if (cap) cap.textContent = `近 ${octas.length} 次八角總結均值（外白 +5 / 基準 0 / 內黑 -5）`;
+          if (cap) cap.textContent = `近 ${octas.length} 次八維均值（外白 +5 / 基準 0 / 內黑 -5）`;
         } else {
-          if (cap) cap.textContent = '尚無八角總結（可至「鏡面」頁拉動封存）';
+          if (cap) cap.textContent = '尚無八維總結（可至「鏡面」頁拉動封存）';
         }
       }
       drawBipolarOctagon(svg, roles, scores, false);
       return;
     }
 
-    // Mode: 'taps' (daytime tap gravity)
+    // Mode: 'taps' with organic fluid curve
     if (cap) cap.textContent = selectedChartDate ? `${selectedChartDate} 日間打點引力分布` : '累計日間打點引力分布';
     const cx = 160, cy = 160, maxR = 104;
     if (roles.length < 3) {
-      svg.innerHTML = `<text x="160" y="160" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個角色</text>`;
+      svg.innerHTML = `<text x="160" y="160" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
       return;
     }
     const counts = {};
@@ -1377,21 +1408,21 @@
     taps.forEach(it => { if (counts[it.data.roleId] !== undefined) counts[it.data.roleId] += it.data.intensity; });
     const maxScore = Math.max(5, ...Object.values(counts));
 
-    let html = '';
+    let html = `<defs><radialGradient id="tapFluid" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="rgba(234,230,139,0.08)" /><stop offset="100%" stop-color="rgba(234,230,139,0.34)" /></radialGradient></defs>`;
     [0.33, 0.66, 1].forEach(f => {
-      html += `<circle cx="${cx}" cy="${cy}" r="${maxR * f}" fill="none" stroke="#2A2A2A" stroke-dasharray="2,3" />`;
+      html += `<circle cx="${cx}" cy="${cy}" r="${maxR * f}" fill="none" stroke="rgba(255,255,255,0.06)" />`;
     });
     const pts = [];
     roles.forEach((r, idx) => {
       const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / roles.length;
-      html += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(ang) * maxR).toFixed(1)}" y2="${(cy + Math.sin(ang) * maxR).toFixed(1)}" stroke="#2A2A2A" />`;
-      const ratio = Math.max(0.1, counts[r.id] / maxScore);
-      pts.push(`${(cx + Math.cos(ang) * (maxR * ratio)).toFixed(1)},${(cy + Math.sin(ang) * (maxR * ratio)).toFixed(1)}`);
+      html += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(ang) * maxR).toFixed(1)}" y2="${(cy + Math.sin(ang) * maxR).toFixed(1)}" stroke="rgba(255,255,255,0.07)" />`;
+      const ratio = Math.max(0.12, counts[r.id] / maxScore);
+      pts.push({ x: cx + Math.cos(ang) * (maxR * ratio), y: cy + Math.sin(ang) * (maxR * ratio) });
       const lx = cx + Math.cos(ang) * (maxR + 24);
       const ly = cy + Math.sin(ang) * (maxR + 24);
       html += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" fill="${r.color}" font-size="11.5" text-anchor="middle" style="cursor:pointer" onclick="filterByRole('${r.id}')">${escHtml(r.name)}</text>`;
     });
-    html += `<polygon points="${pts.join(' ')}" fill="rgba(234, 230, 139, 0.22)" stroke="#EAE68B" stroke-width="1.8" />`;
+    html += `<path d="${smoothClosedPath(pts, 0.46)}" fill="url(#tapFluid)" stroke="#EAE68B" stroke-width="2" />`;
     html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#E63946" />`;
     svg.innerHTML = html;
   }
@@ -1743,6 +1774,10 @@
   window.removeRole = function(id) {
     const roles = getRoles().filter(r => r.id !== id);
     upsertItem('cfg_roles', 'config', { roles });
+  };
+  window.resetDefaultRoles = function() {
+    upsertItem('cfg_roles', 'config', { roles: DEFAULT_ROLES });
+    showToast('已恢復八大向度並同步雲端');
   };
 
   window.seedDemoData = function() {
