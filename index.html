@@ -499,7 +499,7 @@
               <button class="btn btn-sm" onclick="selectChartDay(null); filterByRole(null);">重置</button>
             </div>
           </div>
-          <svg id="radarSvg" viewBox="0 0 380 380" style="width:100%; max-width:360px; height:auto;"></svg>
+          <svg id="radarSvg" viewBox="0 0 320 320" style="width:100%; max-width:310px; height:auto;"></svg>
           <div class="muted" id="radarCaption" style="margin-top:4px; font-family:var(--mono); font-size:11px;">外擴為白 (+5) · 虛線為平盤 (0) · 內縮為黑 (-5)</div>
         </div>
 
@@ -534,7 +534,7 @@
           <span class="mono-label" id="octaNetLabel" style="color:var(--accent-blue); font-size:13px;">NET: 0</span>
         </div>
         <div style="display:flex; flex-direction:column; align-items:center;">
-          <svg id="octaEditSvg" viewBox="0 0 380 380" style="width:100%; max-width:370px; height:auto; touch-action:none; user-select:none; -webkit-user-select:none;"></svg>
+          <svg id="octaEditSvg" viewBox="0 0 320 320" style="width:100%; max-width:320px; height:auto; touch-action:none; user-select:none; -webkit-user-select:none;"></svg>
           <div class="role-hint-line" id="octaRoleHint" style="margin-top:4px; margin-bottom:4px;">按住各向度圓點向外拉（白／自洽）或向內壓（黑／耗損）</div>
           <button class="btn btn-sm" style="margin-bottom:12px; opacity:0.8;" onclick="openGuideModal()">? 八維向度附註</button>
           <div style="display:flex; gap:8px; width:100%; justify-content:center;">
@@ -1325,11 +1325,11 @@
   }
 
   function drawBipolarOctagon(svgEl, roles, scores, interactive) {
-    const cx = 190, cy = 190;
-    const rOf = v => 64 + v * 8.8; // -5 -> 20, 0 -> 64, +5 -> 108
+    const cx = 160, cy = 160;
+    const rOf = v => 68 + v * 9.6; // -5 -> 20, 0 -> 68, +5 -> 116
     const n = roles.length;
     if (n < 3) {
-      svgEl.innerHTML = `<text x="190" y="190" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
+      svgEl.innerHTML = `<text x="160" y="160" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
       return;
     }
 
@@ -1352,6 +1352,7 @@
       </defs>
     `;
 
+    // Soft concentric circular guides (-5, 0 baseline, +5)
     [-5, -2.5, 0, 2.5, 5].forEach(lv => {
       const r = rOf(lv);
       const isZero = lv === 0;
@@ -1379,11 +1380,13 @@
       vectors.push({ role: r, a, val, zx, zy, vx, vy });
     });
 
+    // Organic fluid spline path
     const fluidD = smoothClosedPath(pts, 0.46);
     const fillUrl = netSum >= 0 ? 'url(#fluidPos)' : 'url(#fluidNeg)';
     const strokeCol = netSum >= 0 ? '#C8DCE6' : '#E5957E';
     html += `<path d="${fluidD}" fill="${fillUrl}" stroke="${strokeCol}" stroke-width="2" filter="url(#softGlow)" />`;
 
+    // Soft glowing polarity vectors & draggable orbs
     vectors.forEach(v => {
       if (v.val !== 0) {
         const vCol = v.val > 0 ? 'rgba(242,242,242,0.7)' : 'rgba(224,122,95,0.75)';
@@ -1395,16 +1398,11 @@
         html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="18" fill="transparent" data-axis-id="${v.role.id}" data-angle="${v.a}" style="cursor:grab;" />`;
       }
 
-      const lx = cx + Math.cos(v.a) * 146;
-      const ly = cy + Math.sin(v.a) * 146;
+      const lx = cx + Math.cos(v.a) * 138;
+      const ly = cy + Math.sin(v.a) * 138;
       const valTag = v.val > 0 ? `+${v.val}` : `${v.val}`;
-      const g = ROLE_GUIDE[v.role.id];
-      const shortAttr = g ? g.attr.replace(/的/g, '').replace(/・/g, '·') : '';
-
-      html += `<text x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}" fill="${v.role.color}" font-family="sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" ${!interactive ? `style="cursor:pointer" onclick="filterByRole('${v.role.id}')"` : ''}>${escHtml(v.role.name)} <tspan fill="${nodeCol}" font-family="monospace" font-size="10.5">${valTag}</tspan></text>`;
-      if (shortAttr) {
-        html += `<text x="${lx.toFixed(1)}" y="${(ly + 11).toFixed(1)}" fill="#8E8E93" font-family="sans-serif" font-size="9" text-anchor="middle">${escHtml(shortAttr)}</text>`;
-      }
+      html += `<text x="${lx.toFixed(1)}" y="${(ly + 2).toFixed(1)}" fill="${v.role.color}" font-family="sans-serif" font-size="11.5" font-weight="600" text-anchor="middle" ${!interactive ? `style="cursor:pointer" onclick="filterByRole('${v.role.id}')"` : ''}>${escHtml(v.role.name)}</text>`;
+      html += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" fill="${nodeCol}" font-family="monospace" font-size="10" text-anchor="middle">${valTag}</text>`;
     });
 
     html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#E63946" opacity="0.85" />`;
@@ -1451,9 +1449,9 @@
 
     // Mode: 'taps' with organic fluid curve
     if (cap) cap.textContent = selectedChartDate ? `${selectedChartDate} 日間打點引力分布` : '累計日間打點引力分布';
-    const cx = 190, cy = 190, maxR = 108;
+    const cx = 160, cy = 160, maxR = 104;
     if (roles.length < 3) {
-      svg.innerHTML = `<text x="190" y="190" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
+      svg.innerHTML = `<text x="160" y="160" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
       return;
     }
     const counts = {};
@@ -1471,14 +1469,9 @@
       html += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(ang) * maxR).toFixed(1)}" y2="${(cy + Math.sin(ang) * maxR).toFixed(1)}" stroke="rgba(255,255,255,0.07)" />`;
       const ratio = Math.max(0.12, counts[r.id] / maxScore);
       pts.push({ x: cx + Math.cos(ang) * (maxR * ratio), y: cy + Math.sin(ang) * (maxR * ratio) });
-      const lx = cx + Math.cos(ang) * (maxR + 38);
-      const ly = cy + Math.sin(ang) * (maxR + 38);
-      const g = ROLE_GUIDE[r.id];
-      const shortAttr = g ? g.attr.replace(/的/g, '').replace(/・/g, '·') : '';
-      html += `<text x="${lx.toFixed(1)}" y="${(ly - 1).toFixed(1)}" fill="${r.color}" font-size="11.5" font-weight="700" text-anchor="middle" style="cursor:pointer" onclick="filterByRole('${r.id}')">${escHtml(r.name)}</text>`;
-      if (shortAttr) {
-        html += `<text x="${lx.toFixed(1)}" y="${(ly + 11).toFixed(1)}" fill="#8E8E93" font-size="9" text-anchor="middle">${escHtml(shortAttr)}</text>`;
-      }
+      const lx = cx + Math.cos(ang) * (maxR + 24);
+      const ly = cy + Math.sin(ang) * (maxR + 24);
+      html += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" fill="${r.color}" font-size="11.5" text-anchor="middle" style="cursor:pointer" onclick="filterByRole('${r.id}')">${escHtml(r.name)}</text>`;
     });
     html += `<path d="${smoothClosedPath(pts, 0.46)}" fill="url(#tapFluid)" stroke="#EAE68B" stroke-width="2" />`;
     html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#E63946" />`;
@@ -1495,10 +1488,10 @@
     const updateFromPointer = e => {
       if (!dragAxis) return;
       const rect = svg.getBoundingClientRect();
-      const sx = ((e.clientX - rect.left) / rect.width) * 380;
-      const sy = ((e.clientY - rect.top) / rect.height) * 380;
-      const proj = (sx - 190) * Math.cos(dragAxis.angle) + (sy - 190) * Math.sin(dragAxis.angle);
-      const val = Math.max(-5, Math.min(5, Math.round((proj - 64) / 8.8)));
+      const sx = ((e.clientX - rect.left) / rect.width) * 320;
+      const sy = ((e.clientY - rect.top) / rect.height) * 320;
+      const proj = (sx - 160) * Math.cos(dragAxis.angle) + (sy - 160) * Math.sin(dragAxis.angle);
+      const val = Math.max(-5, Math.min(5, Math.round((proj - 68) / 9.6)));
       if (draftOcta[dragAxis.roleId] !== val) {
         draftOcta[dragAxis.roleId] = val;
         if (navigator.vibrate) try { navigator.vibrate(6); } catch(_){}
@@ -1921,37 +1914,6 @@
     showToast('已軟刪除清空');
   };
 
-  window.openGuideModal = function() {
-    const roles = getRoles();
-    const rows = roles.map(r => {
-      const g = ROLE_GUIDE[r.id];
-      return `
-        <div class="guide-row">
-          <div style="display:flex; align-items:center; gap:8px; font-weight:700;">
-            <span class="dot" style="width:9px; height:9px; border-radius:50%; background:${r.color}; display:inline-block;"></span>
-            <span>【${escHtml(r.name)}】</span>
-            <span class="muted" style="font-family:var(--mono);">${g ? '（' + escHtml(g.attr) + '）' : '（自訂向度）'}</span>
-          </div>
-          <div style="margin-top:3px; color:#D4D4D8;">${g ? escHtml(g.focus) : '依使用者自訂生活場景觀照。'}</div>
-        </div>
-      `;
-    }).join('');
-
-    const extraNote = `
-      <div style="margin-top:14px; padding:12px; border-radius:12px; background:#141414; border:1px solid var(--border); font-size:12px; line-height:1.65; color:var(--text-muted);">
-        <div style="font-family:var(--mono); color:var(--accent-yellow); margin-bottom:4px;">// 觀察三態備忘（TAPP 實驗參考）</div>
-        <div>• <strong>當下事實</strong>：今日發生的客觀物理狀態。</div>
-        <div>• <strong>過去析辨（所心獄）</strong>：類似情境中曾有的進退盲點。</div>
-        <div>• <strong>未來收斂（所智尖）</strong>：期望對齊的成果方向；若遇卡關則凍結為 <strong>?</strong>，靜待釐清。</div>
-      </div>
-    `;
-    document.getElementById('guideModalBody').innerHTML = rows + extraNote;
-    document.getElementById('guideModal').classList.add('open');
-  };
-
-  window.closeGuideModal = function() {
-    document.getElementById('guideModal').classList.remove('open');
-  };
   // === INIT ===
   function renderAll() {
     renderUsersUI();
