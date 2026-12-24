@@ -1,0 +1,2718 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#111111" />
+<title>焫塔爐 // Star-New Self-Reactor</title>
+<style>
+  :root {
+    --bg: #111111;
+    --surface: #1A1A1A;
+    --surface-2: #222222;
+    --border: #2C2C2C;
+    --border-strong: #3D3D3D;
+    --text: #F2F2F2;
+    --text-muted: #8E8E93;
+    --accent-blue: #A5C4D4;
+    --accent-yellow: #EAE68B;
+    --accent-mint: #9CC5A1;
+    --accent-coral: #E07A5F;
+    --accent-lavender: #B8A9C9;
+    --danger: #E63946;
+    --sync-ok: #4ADE80;
+    --sync-ing: #FACC15;
+    --sync-err: #F87171;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", sans-serif;
+    --nav-h: 72px;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans);
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  /* Layout Shell: Mobile-first + Desktop Rail */
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    max-width: 1120px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  /* Top Header */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    background: rgba(17, 17, 17, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono); font-size: 14px; font-weight: 600; letter-spacing: 0.04em;
+  }
+  .brand-mark {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    display: grid; place-items: center;
+    font-size: 12px; color: var(--text); position: relative;
+  }
+  .brand-mark::after {
+    content: ""; width: 4px; height: 4px; border-radius: 50%;
+    background: var(--danger); position: absolute; top: 3px; right: 3px;
+  }
+  .sync-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 10px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; color: var(--text-muted);
+    cursor: pointer; transition: border-color .2s;
+  }
+  .sync-pill:hover { border-color: var(--border-strong); }
+  .sync-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--sync-ing); transition: background .25s;
+  }
+  .sync-dot.ok { background: var(--sync-ok); }
+  .sync-dot.syncing { background: var(--sync-ing); animation: pulse 1s infinite; }
+  .sync-dot.err { background: var(--sync-err); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* Main Content Area */
+  .main-content {
+    flex: 1;
+    padding: 16px 16px calc(var(--nav-h) + var(--safe-b) + 24px);
+    width: 100%;
+  }
+  .view { display: none; animation: fadeIn .2s ease; }
+  .view.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Bento Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+  .card-blue {
+    background: var(--accent-blue);
+    color: #111111;
+    border-color: transparent;
+  }
+  .card-yellow {
+    background: var(--accent-yellow);
+    color: #111111;
+    border-color: transparent;
+  }
+  .card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .mono-label {
+    font-family: var(--mono);
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    opacity: 0.72;
+  }
+  .hero-title {
+    font-family: var(--mono);
+    font-size: 26px; font-weight: 700; line-height: 1.2;
+    margin: 4px 0 8px;
+  }
+  .hero-sub {
+    font-family: var(--mono);
+    font-size: 12px; opacity: 0.78;
+  }
+
+  /* Grid Helpers */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* View 1: Tap & Half-Life Ripple */
+  .reactor-stage {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px 12px 18px;
+    min-height: 330px;
+    overflow: hidden;
+    border-radius: 18px;
+    background: radial-gradient(circle at 50% 45%, #1D1D1D 0%, #121212 70%);
+    border: 1px solid var(--border);
+    margin-bottom: 14px;
+    user-select: none; -webkit-user-select: none;
+  }
+  #rippleCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .polarity-row {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; justify-content: center; gap: 28px;
+    margin: 12px 0 18px;
+  }
+  .orb-btn {
+    width: 104px; height: 104px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; position: relative;
+    transition: transform .15s ease, box-shadow .2s ease;
+    touch-action: none;
+  }
+  .orb-btn:active { transform: scale(0.95); }
+  @keyframes orbBreathe {
+    0%, 100% { transform: scale(1); filter: brightness(1); }
+    50% { transform: scale(1.03); filter: brightness(1.08); }
+  }
+  .orb-black { animation: orbBreathe 6s ease-in-out infinite; }
+  .orb-white { animation: orbBreathe 6s ease-in-out 3s infinite; }
+  .orb-black {
+    background: #0B0B0B; color: #F2F2F2;
+    border: 1.5px solid #444444;
+    box-shadow: 0 0 28px rgba(0, 0, 0, 0.8);
+  }
+  .orb-white {
+    background: #EDEDED; color: #111111;
+    border: 1.5px solid #FFFFFF;
+    box-shadow: 0 0 28px rgba(255, 255, 255, 0.14);
+  }
+  .orb-title { font-family: var(--mono); font-size: 18px; font-weight: 700; }
+  .orb-sub { font-size: 11px; opacity: 0.65; margin-top: 3px; }
+  .hold-hint {
+    position: relative; z-index: 2;
+    font-family: var(--mono); font-size: 12px; color: var(--text-muted);
+    text-align: center; min-height: 20px;
+  }
+  .intraday-mini {
+    position: relative; z-index: 2;
+    width: 100%; max-width: 360px;
+    margin-top: 12px; padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(17, 17, 17, 0.72);
+    border: 1px solid var(--border);
+  }
+  .intraday-mini-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono); font-size: 10px; color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  /* Concentric Role Compass Pills */
+  .role-ring {
+    position: relative; z-index: 2;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    margin-top: 14px; max-width: 440px;
+  }
+  .role-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(26, 26, 26, 0.9); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text-muted);
+    cursor: pointer; transition: all .15s;
+  }
+  .role-chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .role-chip.selected {
+    border-color: var(--text); color: var(--text); background: var(--surface-2);
+  }
+
+  /* Today's Taps List */
+  .tap-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0; border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .tap-item:last-child { border-bottom: none; }
+  .tap-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 12px;
+  }
+  .pill-b { width: 10px; height: 10px; border-radius: 50%; background: #111; border: 1.5px solid #888; }
+  .pill-w { width: 10px; height: 10px; border-radius: 50%; background: #F2F2F2; }
+
+  /* View 2: Stock Chart & Role Radar */
+  .chart-wrap {
+    width: 100%; overflow-x: auto;
+    background: #141414; border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px;
+  }
+  .chart-legend {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    font-family: var(--mono); font-size: 11px; color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .radar-wrap {
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .filter-bar {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+  }
+
+  /* View 3: ? Neutral Tear & Mirror */
+  .textarea-box, .input-box {
+    width: 100%; background: #121212; color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; font-family: var(--sans); font-size: 14px;
+    line-height: 1.5; outline: none; transition: border-color .2s;
+  }
+  .textarea-box:focus, .input-box:focus { border-color: var(--accent-blue); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text);
+    font-family: var(--mono); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all .15s;
+  }
+  .btn:hover { border-color: var(--text-muted); }
+  .btn-primary { background: var(--text); color: #111111; border-color: var(--text); }
+  .btn-yellow { background: var(--accent-yellow); color: #111111; border-color: transparent; }
+  .btn-danger { background: rgba(230, 57, 70, 0.14); color: #FF7B85; border-color: rgba(230, 57, 70, 0.4); }
+  .btn-sm { padding: 6px 10px; font-size: 11px; border-radius: 8px; }
+
+  .tear-stage {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch;
+    margin: 14px 0;
+  }
+  @media (max-width: 600px) { .tear-stage { grid-template-columns: 1fr; } }
+  .split-box {
+    background: #141414; border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; position: relative;
+    transition: all .35s ease;
+  }
+  .split-box.torn {
+    border-style: dashed; border-color: var(--accent-yellow);
+    background: rgba(234, 230, 139, 0.06);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100px;
+  }
+  .q-mark {
+    font-family: var(--mono); font-size: 42px; font-weight: 700;
+    color: var(--accent-yellow); line-height: 1;
+  }
+  .ai-output {
+    background: #141414; border-left: 3px solid var(--accent-blue);
+    border-radius: 0 12px 12px 0; padding: 14px;
+    font-size: 13.5px; line-height: 1.65; white-space: pre-wrap;
+    margin-top: 12px;
+  }
+
+  /* Bottom Navigation (Mobile/Tablet) */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+    height: calc(var(--nav-h) + var(--safe-b));
+    padding-bottom: var(--safe-b);
+    background: rgba(20, 20, 20, 0.94);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-around;
+  }
+  .nav-btn {
+    background: none; border: none; color: var(--text-muted);
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    font-family: var(--mono); font-size: 10px; cursor: pointer;
+    padding: 8px 12px;
+  }
+  .nav-btn.active { color: var(--text); }
+  .nav-btn svg { width: 20px; height: 20px; stroke-width: 1.75; }
+  .nav-fab {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--surface-2); border: 1px solid var(--border-strong);
+    color: var(--text); font-size: 22px; font-weight: 300;
+    display: grid; place-items: center;
+    transform: translateY(-14px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    cursor: pointer;
+  }
+
+  /* Desktop Web Adaptation (>= 900px) */
+  @media (min-width: 900px) {
+    .app-shell {
+      flex-direction: row;
+      padding: 0 16px;
+    }
+    .topbar { display: none; }
+    .desktop-rail {
+      width: 220px; flex-shrink: 0;
+      position: sticky; top: 0; height: 100dvh;
+      padding: 24px 16px 24px 0;
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .rail-nav { display: flex; flex-direction: column; gap: 6px; margin-top: 28px; }
+    .rail-btn {
+      display: flex; align-items: center; gap: 12px;
+      padding: 11px 14px; border-radius: 12px;
+      background: transparent; border: 1px solid transparent;
+      color: var(--text-muted); font-family: var(--mono); font-size: 13px;
+      cursor: pointer; text-align: left;
+    }
+    .rail-btn:hover { background: var(--surface); color: var(--text); }
+    .rail-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .main-content { padding: 28px 0 48px 28px; }
+    .bottom-nav { display: none; }
+  }
+  @media (max-width: 899px) { .desktop-rail { display: none; } }
+
+  /* Full-Screen Immersive Hold Overlay */
+  .hold-overlay {
+    position: fixed; inset: 0; z-index: 75;
+    background: rgba(13, 13, 13, 0.97);
+    backdrop-filter: blur(10px);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .hold-overlay.active { display: flex; }
+  .hold-overlay.theme-black {
+    background: rgba(242, 242, 242, 0.98);
+    color: #111111;
+  }
+  .hold-overlay.theme-white {
+    background: rgba(13, 13, 13, 0.98);
+    color: #F2F2F2;
+  }
+  #fullRippleCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+  .hold-hud {
+    position: relative; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    pointer-events: none; max-width: 340px;
+  }
+  .hold-race-box {
+    min-height: 54px; margin-bottom: 18px;
+    padding: 8px 14px; border-radius: 12px;
+    background: rgba(26, 26, 26, 0.85); border: 1px solid var(--border);
+    transition: border-color .2s, background .2s;
+  }
+  .hold-overlay.theme-black .hold-race-box {
+    background: rgba(255, 255, 255, 0.88); border-color: #D4D4D4;
+  }
+  .hold-race-box.warning {
+    border-color: var(--accent-yellow);
+    background: rgba(234, 230, 139, 0.12);
+  }
+  .hold-overlay.theme-black .hold-race-box.warning {
+    border-color: #C85A17;
+    background: rgba(200, 90, 23, 0.1);
+  }
+  .hold-race-main {
+    font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--text);
+  }
+  .hold-overlay.theme-black .hold-race-main { color: #111111; }
+  .hold-race-box.warning .hold-race-main { color: var(--accent-yellow); }
+  .hold-overlay.theme-black .hold-race-box.warning .hold-race-main { color: #B4480E; }
+  .hold-race-sub {
+    font-size: 11.5px; color: var(--text-muted); margin-top: 3px;
+  }
+  .hold-overlay.theme-black .hold-race-sub { color: #555555; }
+  .hold-amp-val {
+    font-family: var(--mono); font-size: 46px; font-weight: 700; line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .hold-overlay.theme-black .hold-amp-val { color: #F2F2F2; }
+  .hold-overlay.theme-white .hold-amp-val { color: #111111; }
+  .hold-pace-cue {
+    font-family: var(--mono); font-size: 12px; color: var(--accent-blue); margin-top: 10px;
+  }
+  .hold-overlay.theme-black .hold-pace-cue { color: #A5C4D4; }
+  .hold-overlay.theme-white .hold-pace-cue { color: #4A5568; }
+
+  /* Mode Switch Tabs (A/B) */
+  .mode-tabs {
+    position: relative; z-index: 2;
+    display: inline-flex; gap: 4px; padding: 4px;
+    background: rgba(17, 17, 17, 0.85); border: 1px solid var(--border);
+    border-radius: 999px; margin-bottom: 14px;
+  }
+  .mode-tab {
+    background: transparent; border: none; color: var(--text-muted);
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 5px 12px; border-radius: 999px; cursor: pointer; transition: all .15s;
+  }
+  .mode-tab.active {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+  }
+
+  /* Quick 10-char Post-Release Note & Role Bar */
+  .quick-note-bar {
+    position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
+    transform: translateX(-50%); z-index: 85;
+    width: calc(100% - 32px); max-width: 460px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 16px; padding: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
+    display: none; flex-direction: column; align-items: stretch; gap: 8px;
+  }
+  .quick-note-bar.show { display: flex; animation: fadeIn .18s ease; }
+
+  /* Toast */
+  .toast {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: #111; font-family: var(--mono); font-size: 12px;
+    padding: 8px 16px; border-radius: 999px; z-index: 90;
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .toast.show { opacity: 1; }
+  .role-hint-line {
+    font-size: 12px; color: var(--accent-blue);
+    text-align: center; min-height: 18px;
+    margin-top: 10px; padding: 0 8px; line-height: 1.45;
+    position: relative; z-index: 2;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 18px; max-width: 520px; width: 100%;
+    max-height: 82dvh; overflow-y: auto; padding: 20px;
+  }
+  .guide-row {
+    padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.55;
+  }
+  .guide-row:last-child { border-bottom: none; }
+  .muted { color: var(--text-muted); font-size: 12px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- Mobile/Tablet Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">ⓐ</div>
+      <span>STAR-NEW // 焫塔爐</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <select id="userSelectMob" onchange="switchUser(this.value)" class="sync-pill" style="appearance:none; -webkit-appearance:none; color:var(--text);"></select>
+      <button class="sync-pill" onclick="syncNow(true)" title="點擊立即同步">
+        <span class="sync-dot syncing" id="syncDotMob"></span>
+        <span id="syncTextMob">SYNC</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Desktop Sidebar Rail -->
+  <aside class="desktop-rail">
+    <div>
+      <div class="brand">
+        <div class="brand-mark">ⓐ</div>
+        <span>STAR-NEW // 焫塔爐</span>
+      </div>
+      <nav class="rail-nav">
+        <button class="rail-btn active" data-tab="tap" onclick="switchTab('tap')">◉ 盤中打點 / 消磁</button>
+        <button class="rail-btn" data-tab="chart" onclick="switchTab('chart')">▤ 盤面 / 羅盤</button>
+        <button class="rail-btn" data-tab="mirror" onclick="switchTab('mirror')">? 夜間鏡面復盤</button>
+        <button class="rail-btn" data-tab="settings" onclick="switchTab('settings')">⚙ 雲端與設定</button>
+      </nav>
+    </div>
+    <div>
+      <select id="userSelectDesk" onchange="switchUser(this.value)" class="sync-pill" style="width:100%; justify-content:center; margin-bottom:8px; color:var(--text);"></select>
+      <button class="sync-pill" style="width:100%; justify-content:center;" onclick="syncNow(true)">
+        <span class="sync-dot syncing" id="syncDotDesk"></span>
+        <span id="syncTextDesk">SYNCING...</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main-content">
+
+    <!-- VIEW 1: DAYTIME TAP & HALF-LIFE RIPPLE -->
+    <section id="view-tap" class="view active">
+      <div class="card card-blue">
+        <div class="row-between">
+          <span class="mono-label" id="todayDateLabel">2026-12-19</span>
+          <span class="mono-label" id="todayNetBadge">NET: 0.0</span>
+        </div>
+        <div class="hero-title" id="heroHeadline">器爐待命。</div>
+        <div class="hero-sub" id="heroSubline">0 次打點 · 輕點記錄，長按啟動半衰期消磁</div>
+      </div>
+
+      <div class="reactor-stage" id="reactorStage">
+        <canvas id="rippleCanvas"></canvas>
+        <div class="mode-tabs">
+          <button class="mode-tab active" id="tabModePure" onclick="setInputMode('pure')">純打點</button>
+          <button class="mode-tab" id="tabModeA" onclick="setInputMode('A')">A型 · 逼近</button>
+          <button class="mode-tab" id="tabModeB" onclick="setInputMode('B')">B型 · 等高線</button>
+        </div>
+        <div class="polarity-row">
+          <div class="orb-btn orb-black" id="btnBlack">
+            <span class="orb-title">黑</span>
+            <span class="orb-sub">廢熱 / 震盪</span>
+          </div>
+          <div class="orb-btn orb-white" id="btnWhite">
+            <span class="orb-title">白</span>
+            <span class="orb-sub">自洽 / 回穩</span>
+          </div>
+        </div>
+        <div class="hold-hint" id="holdHint">輕點即時記點（白 +1 / 黑 -1）· 無程度判斷負擔</div>
+        <div class="intraday-mini" id="pureMiniWrap">
+          <div class="intraday-mini-head">
+            <span>TODAY STEP TICKER // 今日分時脈動</span>
+            <span id="pureMiniCount">0 白 · 0 黑</span>
+          </div>
+          <svg id="pureMiniSvg" viewBox="0 0 320 58" style="width:100%; height:58px; display:block;"></svg>
+        </div>
+        <div class="role-ring" id="tapRoleRing"></div>
+        <div class="role-hint-line" id="tapRoleHint"></div>
+        <button class="btn btn-sm" style="margin-top:8px; position:relative; z-index:2; opacity:0.8;" onclick="openGuideModal()">? 八維向度附註</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">TODAY'S TAPE // 今日明細</span>
+          <button class="btn btn-sm" onclick="switchTab('mirror')">帶入最大波谷復盤 →</button>
+        </div>
+        <div id="todayTapList"><div class="muted">尚無打點記錄。</div></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: STOCK K-LINE, MA & ROLE COMPASS -->
+    <section id="view-chart" class="view">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <span class="mono-label">SELF-OBSERVATION TICKER</span>
+            <div style="font-family:var(--mono); font-size:16px; font-weight:700; margin-top:2px;">心智 K 線與移動均線</div>
+          </div>
+          <span class="mono-label" id="chartFilterLabel">全部角色</span>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div class="mode-tabs" style="margin-bottom:0;">
+            <button class="mode-tab active" id="tabChartPure" onclick="setChartStream('pure')">純打點數據流 (+1/-1)</button>
+            <button class="mode-tab" id="tabChartHold" onclick="setChartStream('hold')">量尺消磁數據流 (振幅)</button>
+          </div>
+          <span class="mono-label" id="chartStreamBadge">PURE TAP</span>
+        </div>
+        <div class="filter-bar" id="chartRoleFilter"></div>
+        <div class="chart-legend">
+          <span>■ 白柱: 自洽收斂</span>
+          <span>□ 黑柱: 廢熱下探</span>
+          <span style="color:var(--accent-blue)">— MA5 短期</span>
+          <span style="color:var(--accent-yellow)">— MA14 信任基準線</span>
+          <span>| 底部細柱: 打點頻率(量)</span>
+        </div>
+        <div class="chart-wrap">
+          <svg id="klineSvg" viewBox="0 0 680 280" style="width:100%; min-width:520px; height:auto; display:block;"></svg>
+        </div>
+        <div class="muted" style="margin-top:8px;" id="selectedDaySummary">點擊任一日 K 棒，下方羅盤將高亮該日受力分布。</div>
+        <div id="chartDayIntraday" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card radar-wrap">
+          <div class="card-header" style="width:100%; flex-wrap:wrap; gap:6px;">
+            <span class="mono-label">SCHEMA COMPASS // 八維圖式</span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm" id="btnModeOcta" onclick="setRadarMode('octa')">八角總結</button>
+              <button class="btn btn-sm" id="btnModeTaps" onclick="setRadarMode('taps')">打點引力</button>
+              <button class="btn btn-sm" onclick="selectChartDay(null); filterByRole(null);">重置</button>
+            </div>
+          </div>
+          <svg id="radarSvg" viewBox="0 0 380 380" style="width:100%; max-width:350px; height:auto;"></svg>
+          <div class="muted" id="radarCaption" style="margin-top:4px; font-family:var(--mono); font-size:11px;">外擴為白 (+5) · 虛線為平盤 (0) · 內縮為黑 (-5)</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="mono-label">OBSERVATION METRICS</span>
+          </div>
+          <div id="metricsBox" style="font-family:var(--mono); font-size:13px; line-height:1.9;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ? NEUTRAL TEAR & AI MIRROR -->
+    <section id="view-mirror" class="view">
+      <div class="card card-yellow">
+        <div class="row-between">
+          <span class="mono-label">EVENING MIRROR // ? 中性撕裂</span>
+          <span class="mono-label" id="mirrorTargetDate">TODAY</span>
+        </div>
+        <div style="font-family:var(--mono); font-size:18px; font-weight:700; margin-top:4px;">
+          剝離大腦劇本，凍結為「?」
+        </div>
+        <div class="hero-sub" id="troughAnchorText">尚未選定波谷事件，可直接書寫下方事實。</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <span class="mono-label">QUICK CHECK-OUT // 5 秒免打字總結</span>
+            <div style="font-family:var(--mono); font-size:15px; font-weight:700; margin-top:2px;">每日八維圖式拉扯（外白內黑）</div>
+          </div>
+          <span class="mono-label" id="octaNetLabel" style="color:var(--accent-blue); font-size:13px;">NET: 0</span>
+        </div>
+        <div style="display:flex; flex-direction:column; align-items:center;">
+          <svg id="octaEditSvg" viewBox="0 0 380 380" style="width:100%; max-width:360px; height:auto; touch-action:none; user-select:none; -webkit-user-select:none;"></svg>
+          <div class="role-hint-line" id="octaRoleHint" style="margin-top:4px; margin-bottom:4px;">按住各向度圓點向外拉（白／自洽）或向內壓（黑／耗損）</div>
+          <button class="btn btn-sm" style="margin-bottom:12px; opacity:0.8;" onclick="openGuideModal()">? 八維向度附註</button>
+          <div style="display:flex; gap:8px; width:100%; justify-content:center;">
+            <button class="btn" onclick="resetOctagon()">歸零 (0)</button>
+            <button class="btn btn-primary" onclick="saveOctagon()">封存今日八角形</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">STEP 1 // 事件簡述（或給 AI 拆解）</span>
+          <button class="btn btn-sm btn-yellow" id="btnAiDissect" onclick="runAiMirror()">AI 鏡面解剖</button>
+        </div>
+        <textarea class="textarea-box" id="mirrorRawInput" rows="2" placeholder="例：老闆沒回我訊息，他一定覺得我表現很差..."></textarea>
+
+        <div class="tear-stage">
+          <div class="split-box">
+            <span class="mono-label">物理事實（攝影機拍到的）</span>
+            <textarea class="textarea-box" id="mirrorFact" rows="3" style="margin-top:8px;" placeholder="例如：14:15 傳送訊息後，至今未顯示已讀或回覆。"></textarea>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:center;">
+            <button class="btn btn-danger" onclick="toggleTear()" id="btnTear">一刀撕裂 ➔ ?</button>
+          </div>
+          <div class="split-box" id="dramaBox">
+            <span class="mono-label">大腦劇本（自動腦補的詮釋）</span>
+            <textarea class="textarea-box" id="mirrorDrama" rows="3" style="margin-top:8px;" placeholder="例如：他覺得我表現很差、準備淘汰我。"></textarea>
+          </div>
+        </div>
+
+        <div id="aiMirrorBox" class="ai-output" style="display:none;"></div>
+
+        <div style="margin-top:14px;">
+          <span class="mono-label">盤後核實筆記（限 30 字收斂）</span>
+          <div style="display:flex; gap:8px; margin-top:6px;">
+            <input class="input-box" id="mirrorNote" maxlength="40" placeholder="例：事實僅為未讀；其餘為 ?，明日依原定進度推進。" />
+            <button class="btn btn-primary" onclick="saveReview()">封存復盤</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">RECENT REVIEWS // 近期核實記錄</span>
+        </div>
+        <div id="reviewHistoryList"><div class="muted">尚無復盤記錄。</div></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: SETTINGS, CLOUD SYNC, AI KEY, ROLES, DEMO -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">USER PROFILES // 使用者登記與切換</span>
+        </div>
+        <div id="usersManager" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;"></div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <input class="input-box" id="newUserName" maxlength="12" placeholder="使用者代號（如：老大、小大）" />
+          <input class="input-box" id="newUserTag" maxlength="16" placeholder="備註身分（選填，如：總企劃師）" />
+        </div>
+        <button class="btn btn-primary" onclick="addUser()">+ 登記新使用者</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">CLOUD SYNC // GOOGLE SHEETS</span>
+          <button class="btn btn-sm" onclick="syncNow(true)">立即同步</button>
+        </div>
+        <div class="muted" style="margin-bottom:8px;">Apps Script 資料庫網址（Local-First 背景每 15 秒雙向同步）：</div>
+        <div style="display:flex; gap:8px;">
+          <input class="input-box" id="cfgCloudUrl" style="font-family:var(--mono); font-size:12px;" />
+          <button class="btn btn-primary" onclick="saveCloudUrl()">儲存</button>
+        </div>
+        <div class="muted" id="syncDetailLog" style="margin-top:8px; font-family:var(--mono);">狀態：待命</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">AI MIRROR KEY // 純本機儲存（不上雲端）</span>
+        </div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <select class="input-box" id="cfgAiProvider">
+            <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+            <option value="openai">OpenAI (gpt-4o-mini)</option>
+          </select>
+          <input class="input-box" type="password" id="cfgAiKey" placeholder="貼上 API Key（僅存於本機）" />
+        </div>
+        <button class="btn" onclick="saveAiConfig()">儲存本機 API 設定</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">CUSTOM ROLES // 自訂八維向度</span>
+          <button class="btn btn-sm" onclick="resetDefaultRoles()">恢復預設八大向度</button>
+        </div>
+        <div id="rolesManager" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;"></div>
+        <div style="display:flex; gap:8px;">
+          <input class="input-box" id="newRoleName" maxlength="10" placeholder="新增角色名稱（如：專案、父親）" />
+          <button class="btn" onclick="addRole()">+ 新增</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="mono-label">PROTOTYPE TOOLS // 雛形測試與備份</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button class="btn btn-yellow" onclick="seedDemoData()">生成 14 天模擬盤面</button>
+          <button class="btn" onclick="exportJson()">匯出 JSON 備份</button>
+          <label class="btn" style="cursor:pointer;">
+            匯入 JSON
+            <input type="file" accept=".json" style="display:none;" onchange="importJson(event)" />
+          </label>
+          <button class="btn btn-danger" onclick="clearAllData()">清空所有記錄（軟刪除）</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile/Tablet Bottom Nav -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="tap" onclick="switchTab('tap')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>打點</span>
+    </button>
+    <button class="nav-btn" data-tab="chart" onclick="switchTab('chart')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v18h18"/><path d="M7 14v-4m5 4V7m5 7v-2"/></svg>
+      <span>盤面</span>
+    </button>
+    <button class="nav-fab" onclick="switchTab('tap')" title="快速打點">+</button>
+    <button class="nav-btn" data-tab="mirror" onclick="switchTab('mirror')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5m0 3.5h.01"/></svg>
+      <span>鏡面</span>
+    </button>
+    <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>設定</span>
+    </button>
+  </nav>
+</div>
+
+<div class="hold-overlay" id="holdOverlay">
+  <canvas id="fullRippleCanvas"></canvas>
+  <div class="hold-hud">
+    <div class="hold-race-box" id="holdRaceBox">
+      <div class="hold-race-main" id="holdRaceMain">建立個人基準刻度…</div>
+      <div class="hold-race-sub" id="holdRaceSub"></div>
+    </div>
+    <div class="hold-amp-val" id="holdAmpVal">1.0</div>
+    <div class="hold-pace-cue" id="holdPaceCue">吸氣 4s · 鬆手即停</div>
+  </div>
+</div>
+
+<div class="quick-note-bar" id="quickNoteBar">
+  <div class="row-between">
+    <span class="mono-label" id="quickNoteRoleLabel" style="color:var(--accent-yellow);">補標向度</span>
+    <button class="btn btn-sm" style="padding:2px 8px;" onclick="hideQuickNote()">✕</button>
+  </div>
+  <div class="role-ring" id="quickNoteRoles" style="margin-top:0; justify-content:flex-start;"></div>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <input class="input-box" id="quickNoteInput" maxlength="12" placeholder="補記 10 字事件？（可略過）" style="padding:8px 10px; font-size:13px;" />
+    <button class="btn btn-sm btn-primary" onclick="submitQuickNote()">儲存</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="tapEditModal" onclick="if(event.target===this) closeTapEditModal()">
+  <div class="modal-card">
+    <div class="row-between" style="margin-bottom:12px;">
+      <span class="mono-label" id="tapEditTitle">補記事件與向度</span>
+      <button class="btn btn-sm" onclick="closeTapEditModal()">關閉 ✕</button>
+    </div>
+    <div style="margin-bottom:12px;">
+      <span class="mono-label">向度標籤</span>
+      <div class="role-ring" id="tapEditRoles" style="justify-content:flex-start; margin-top:8px;"></div>
+    </div>
+    <div style="margin-bottom:14px;">
+      <span class="mono-label">事件簡記（限 12 字）</span>
+      <input class="input-box" id="tapEditNote" maxlength="12" placeholder="例：開會被質疑進度" style="margin-top:6px;" />
+    </div>
+    <div class="row-between">
+      <button class="btn btn-danger btn-sm" onclick="deleteEditingTap()">移除此筆</button>
+      <button class="btn btn-primary" onclick="saveTapEdit()">儲存變更</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="guideModal" onclick="if(event.target===this) closeGuideModal()">
+  <div class="modal-card">
+    <div class="row-between" style="margin-bottom:10px;">
+      <span class="mono-label">TAPP // 八大向度觀照附註</span>
+      <button class="btn btn-sm" onclick="closeGuideModal()">關閉 ✕</button>
+    </div>
+    <div id="guideModalBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- 接續第二部分 <script> -->
+<script>
+(function() {
+  'use strict';
+
+  // === CONSTANTS & STORAGE KEYS ===
+  const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyl55rPSn8_8OcjhGeR75VpzLsgPo4lNlM6Q8aQHeUn9WTUoCFP-mTOBn_cknGAVI96uQ/exec';
+  const LS_ITEMS = 'snp_reactor_items_v1';
+  const LS_CLOUD_URL = 'snp_cloud_url_v1';
+  const LS_SECRETS = 'snp_local_secrets_v1';
+  const LS_ACTIVE_USER = 'snp_active_user_v1';
+  const DEFAULT_USERS = [
+    { id: 'u_default', name: '預設使用者', tag: '本機初始', color: '#A5C4D4' }
+  ];
+
+  const DEFAULT_ROLES = [
+    { id: 'r_self', name: '我自的', color: '#A5C4D4' },
+    { id: 'r_father', name: '我爸的', color: '#EAE68B' },
+    { id: 'r_mother', name: '我媽的', color: '#9CC5A1' },
+    { id: 'r_son', name: '我子的', color: '#7FB3D5' },
+    { id: 'r_daughter', name: '我女的', color: '#D7BDE2' },
+    { id: 'r_sibling', name: '我拿的', color: '#F0B27A' },
+    { id: 'r_love', name: '我愛的', color: '#E07A5F' },
+    { id: 'r_enemy', name: '我敵的', color: '#B8A9C9' }
+  ];
+  const ROLE_GUIDE = {
+    r_self:     { attr: '交集的・贏家的・負責的', focus: '聚焦自我交會點，承擔後果、不推諉的當下責任與主動權。' },
+    r_father:   { attr: '積極的・發揚的・改造的', focus: '聚焦父親／父職或權威原型中，關於開創、發揚與改造的輻能消長。' },
+    r_mother:   { attr: '消極的・因循的・安全的', focus: '聚焦母親／母職或原生依附中，關於因循慣性與安全感的陰影及自洽。' },
+    r_son:      { attr: '反映的・當是的・了結的', focus: '聚焦下一代（子）或傳承延伸中，所映射出的因果面對與了結。' },
+    r_daughter: { attr: '反省的・當是的・實地的', focus: '聚焦下一代（女）或內在柔韌面向，所促發的反省、落地與精進。' },
+    r_sibling:  { attr: '同胞的・幽暗的・自害的', focus: '聚焦手足同胞或平輩關係中，幽暗比較與自我消耗的盲點。' },
+    r_love:     { attr: '性情的・陰影的・迷戀的', focus: '直刀切入所愛之「人事時地物」，察覺性情幻湧與迷戀產生的廢熱。' },
+    r_enemy:    { attr: '無常的・風險的・恐慌的', focus: '直刀切入所惡或對立之「人事時地物」，面對無常、風險與恐慌反應。' }
+  };
+
+  // === STATE ===
+  let itemsMap = {}; // { [id]: { id, kind, updatedAt, deleted, data, dirty } }
+  let selectedRoleId = null;
+  let activeUserId = localStorage.getItem(LS_ACTIVE_USER) || 'u_default';
+  let chartFilterRoleId = null;
+  let selectedChartDate = null;
+  let isTorn = false;
+  let radarMode = 'octa'; // 'octa' | 'taps'
+  let chartStream = localStorage.getItem('snp_chart_stream_v1') || 'pure';
+  let draftOcta = {};
+  let isSyncing = false;
+  let syncTimer = null;
+
+  // === HELPERS ===
+  function uid(prefix) {
+    return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+  function localDateStr(ts) {
+    const d = new Date(ts || Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function localTimeStr(ts) {
+    const d = new Date(ts);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+  function escHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+
+  // === LOCAL-FIRST DATA STORE ===
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(LS_ITEMS);
+      itemsMap = raw ? JSON.parse(raw) : {};
+    } catch (e) { itemsMap = {}; }
+
+    const curRoles = itemsMap['cfg_roles']?.data?.roles || [];
+    const hasLegacyRoles = curRoles.some(r => r.id === 'r_work' || r.id === 'r_partner');
+    if (!itemsMap['cfg_roles'] || hasLegacyRoles) {
+      itemsMap['cfg_roles'] = {
+        id: 'cfg_roles', kind: 'config', updatedAt: Date.now(), deleted: false,
+        data: { roles: DEFAULT_ROLES }, dirty: true
+      };
+      saveLocal();
+    }
+    if (!itemsMap['cfg_users']) {
+      itemsMap['cfg_users'] = {
+        id: 'cfg_users', kind: 'config', updatedAt: 1, deleted: false,
+        data: { users: DEFAULT_USERS }, dirty: false
+      };
+    }
+  }
+  function saveLocal() {
+    localStorage.setItem(LS_ITEMS, JSON.stringify(itemsMap));
+  }
+  function upsertItem(id, kind, data, deleted = false) {
+    itemsMap[id] = {
+      id, kind, updatedAt: Date.now(), deleted: !!deleted, data, dirty: true
+    };
+    saveLocal();
+    renderAll();
+    scheduleSync();
+  }
+  function getRoles() {
+    const cfg = itemsMap['cfg_roles'];
+    if (cfg && !cfg.deleted && cfg.data && Array.isArray(cfg.data.roles)) {
+      return cfg.data.roles;
+    }
+    return DEFAULT_ROLES;
+  }
+  function getUsers() {
+    const cfg = itemsMap['cfg_users'];
+    const list = (cfg && !cfg.deleted && cfg.data && Array.isArray(cfg.data.users) && cfg.data.users.length)
+      ? cfg.data.users : DEFAULT_USERS;
+    if (!list.some(u => u.id === activeUserId)) {
+      activeUserId = list[0].id;
+      localStorage.setItem(LS_ACTIVE_USER, activeUserId);
+    }
+    return list;
+  }
+  function getTapStream(it) {
+    return (it && it.data && it.data.mode === 'pure') ? 'pure' : 'hold';
+  }
+  function getTaps(stream) {
+    return Object.values(itemsMap)
+      .filter(it => {
+        if (it.kind !== 'tap' || it.deleted || !it.data) return false;
+        if ((it.data.userId || 'u_default') !== activeUserId) return false;
+        if (stream && getTapStream(it) !== stream) return false;
+        return true;
+      })
+      .sort((a, b) => a.data.ts - b.data.ts);
+  }
+  function getReviews() {
+    return Object.values(itemsMap)
+      .filter(it => it.kind === 'review' && !it.deleted && it.data && (it.data.userId || 'u_default') === activeUserId)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  function getOctas() {
+    return Object.values(itemsMap)
+      .filter(it => it.kind === 'octa' && !it.deleted && it.data && (it.data.userId || 'u_default') === activeUserId)
+      .sort((a, b) => a.data.dateStr.localeCompare(b.data.dateStr));
+  }
+
+  // === CLOUD SYNC (GOOGLE APPS SCRIPT 5-COL) ===
+  function getCloudUrl() {
+    return localStorage.getItem(LS_CLOUD_URL) || DEFAULT_CLOUD_URL;
+  }
+  function setSyncUI(state, text) {
+    ['Mob', 'Desk'].forEach(sfx => {
+      const dot = document.getElementById('syncDot' + sfx);
+      const txt = document.getElementById('syncText' + sfx);
+      if (dot) dot.className = 'sync-dot ' + state;
+      if (txt) txt.textContent = text;
+    });
+    const log = document.getElementById('syncDetailLog');
+    if (log) log.textContent = `狀態：${text}（最後更新 ${localTimeStr(Date.now())}）`;
+  }
+  function scheduleSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncNow(false), 800);
+  }
+
+  window.syncNow = async function(manual) {
+    const url = getCloudUrl().trim();
+    if (!url) { setSyncUI('err', 'NO URL'); return; }
+    if (!navigator.onLine) { setSyncUI('err', 'OFFLINE'); return; }
+    if (isSyncing) return;
+
+    isSyncing = true;
+    setSyncUI('syncing', 'SYNCING');
+
+    try {
+      // 1. Pull from cloud (GET)
+      const getRes = await fetch(url + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' });
+      if (!getRes.ok) throw new Error('GET HTTP ' + getRes.status);
+      const getJson = await getRes.json();
+      if (!getJson.ok || !Array.isArray(getJson.items)) throw new Error('INVALID GET PAYLOAD');
+
+      let changed = false;
+      getJson.items.forEach(cItem => {
+        if (!cItem || !cItem.id) return;
+        let parsedData = cItem.data;
+        if (parsedData === undefined && typeof cItem.json === 'string') {
+          try { parsedData = JSON.parse(cItem.json); } catch (_) { parsedData = {}; }
+        }
+        const cTime = Number(cItem.updatedAt) || 0;
+        const cDel = (cItem.deleted === true || cItem.deleted === 'true' || cItem.deleted === 'TRUE');
+        const local = itemsMap[cItem.id];
+
+        if (!local) {
+          itemsMap[cItem.id] = {
+            id: cItem.id, kind: cItem.kind || 'tap', updatedAt: cTime,
+            deleted: cDel, data: parsedData || {}, dirty: false
+          };
+          changed = true;
+        } else if (cTime > local.updatedAt) {
+          itemsMap[cItem.id] = {
+            id: cItem.id, kind: cItem.kind || local.kind, updatedAt: cTime,
+            deleted: cDel, data: parsedData || {}, dirty: false
+          };
+          changed = true;
+        } else if (local.updatedAt > cTime && !local.dirty) {
+          local.dirty = true;
+        }
+      });
+
+      if (changed) { saveLocal(); renderAll(); }
+
+      // 2. Push dirty items (POST with text/plain to avoid CORS preflight)
+      const dirtyItems = Object.values(itemsMap).filter(it => it.dirty);
+      if (dirtyItems.length > 0) {
+        const snapshotTimes = {};
+        const payloadItems = dirtyItems.map(it => {
+          snapshotTimes[it.id] = it.updatedAt;
+          return {
+            id: it.id, kind: it.kind, updatedAt: it.updatedAt,
+            deleted: !!it.deleted, data: it.data
+          };
+        });
+
+        const postRes = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ items: payloadItems })
+        });
+        if (!postRes.ok) throw new Error('POST HTTP ' + postRes.status);
+        const postJson = await postRes.json();
+        if (!postJson.ok) throw new Error('POST REJECTED');
+
+        Object.keys(snapshotTimes).forEach(id => {
+          if (itemsMap[id] && itemsMap[id].updatedAt === snapshotTimes[id]) {
+            itemsMap[id].dirty = false;
+          }
+        });
+        saveLocal();
+      }
+
+      const remainingDirty = Object.values(itemsMap).some(it => it.dirty);
+      setSyncUI(remainingDirty ? 'syncing' : 'ok', remainingDirty ? 'PENDING' : 'SYNCED');
+      if (manual) showToast('雲端同步完成');
+    } catch (err) {
+      console.warn('Sync error:', err);
+      setSyncUI('err', 'OFFLINE / ERR');
+      if (manual) showToast('同步失敗：已保留於本機');
+    } finally {
+      isSyncing = false;
+    }
+  };
+
+  // === NAVIGATION ===
+  window.switchTab = function(tab) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + tab).classList.add('active');
+    document.querySelectorAll('[data-tab]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    if (tab === 'chart') renderChartView();
+    if (tab === 'mirror') prepareMirrorView();
+  };
+
+  // === MODULE 1: HALF-LIFE RIPPLE & TAP INTERACTION ===
+  const canvas = document.getElementById('rippleCanvas');
+  const ctx = canvas.getContext('2d');
+  const fullCanvas = document.getElementById('fullRippleCanvas');
+  const fullCtx = fullCanvas.getContext('2d');
+  let holdState = null;
+  let flashes = [];
+  let holdMode = localStorage.getItem('snp_hold_mode_v1') || 'A';
+  let inputMode = localStorage.getItem('snp_input_mode_v1') || 'pure';
+  let lastTapIdForNote = null;
+  let quickNoteTimer = null;
+  let editingTapId = null;
+  let editingTapRoleId = '';
+
+  window.setInputMode = function(mode) {
+    inputMode = (mode === 'A' || mode === 'B') ? mode : 'pure';
+    localStorage.setItem('snp_input_mode_v1', inputMode);
+    if (inputMode === 'A' || inputMode === 'B') {
+      holdMode = inputMode;
+      localStorage.setItem('snp_hold_mode_v1', holdMode);
+    }
+    const bP = document.getElementById('tabModePure');
+    const bA = document.getElementById('tabModeA');
+    const bB = document.getElementById('tabModeB');
+    if (bP) bP.classList.toggle('active', inputMode === 'pure');
+    if (bA) bA.classList.toggle('active', inputMode === 'A');
+    if (bB) bB.classList.toggle('active', inputMode === 'B');
+    const miniWrap = document.getElementById('pureMiniWrap');
+    if (miniWrap) miniWrap.style.display = inputMode === 'pure' ? 'block' : 'none';
+    const hint = document.getElementById('holdHint');
+    if (hint) {
+      hint.textContent = inputMode === 'pure'
+        ? '輕點即時記點（白 +1 / 黑 -1）· 無程度判斷負擔'
+        : '輕點 (0.2s) 記錄 · 長按不放 進入全螢幕消磁';
+    }
+    renderTapView();
+  };
+
+  function resizeCanvas() {
+    const stage = document.getElementById('reactorStage');
+    if (stage) {
+      canvas.width = stage.clientWidth * window.devicePixelRatio;
+      canvas.height = stage.clientHeight * window.devicePixelRatio;
+      ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+    }
+    if (fullCanvas) {
+      fullCanvas.width = window.innerWidth * window.devicePixelRatio;
+      fullCanvas.height = window.innerHeight * window.devicePixelRatio;
+      fullCtx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+    }
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function calcAmpFromElapsed(elapsedSec) {
+    if (elapsedSec < 0.45) return 1.0;
+    const t = elapsedSec - 0.45;
+    let val;
+    if (t <= 2.5) {
+      val = 1.0 + (t / 2.5) * 3.0;
+    } else if (t <= 12.5) {
+      val = 4.0 + ((t - 2.5) / 10.0) * 6.0;
+    } else {
+      val = 10.0 + (t - 12.5) * 0.25;
+    }
+    return Math.round(val * 10) / 10;
+  }
+
+  function buildRaceQueue(polarity) {
+    const allSame = getTaps('hold').filter(it => it.data.polarity === polarity);
+    if (allSame.length === 0) return [];
+
+    const today = localDateStr(Date.now());
+    const yest = localDateStr(Date.now() - 86400000);
+    const weekAgo = Date.now() - 7 * 86400000;
+    const roleMap = Object.fromEntries(getRoles().map(r => [r.id, r.name]));
+
+    const fmtTarget = (it, scopeLabel) => {
+      const d = it.data;
+      const ds = localDateStr(d.ts);
+      const timeTag = ds === today ? localTimeStr(d.ts) : ds === yest ? `昨日 ${localTimeStr(d.ts)}` : ds.slice(5);
+      const rName = d.roleId ? (roleMap[d.roleId] || '自訂') : '未歸類';
+      return {
+        amp: Number(d.intensity),
+        timeTag,
+        roleName: rName,
+        note: d.note || '',
+        scopeLabel
+      };
+    };
+
+    const todayList = allSame.filter(it => localDateStr(it.data.ts) === today)
+      .sort((a, b) => a.data.intensity - b.data.intensity);
+    const rawQueue = [];
+
+    if (todayList.length > 0) {
+      todayList.forEach(it => rawQueue.push(fmtTarget(it, '今日')));
+    } else {
+      const yestList = allSame.filter(it => localDateStr(it.data.ts) === yest);
+      if (yestList.length > 0) {
+        const yMax = yestList.reduce((a, b) => b.data.intensity > a.data.intensity ? b : a);
+        rawQueue.push(fmtTarget(yMax, '昨日最高'));
+      }
+    }
+
+    const weekList = allSame.filter(it => it.data.ts >= weekAgo);
+    if (weekList.length > 0) {
+      const wMax = weekList.reduce((a, b) => b.data.intensity > a.data.intensity ? b : a);
+      rawQueue.push(fmtTarget(wMax, '7日最高'));
+    }
+
+    const allMax = allSame.reduce((a, b) => b.data.intensity > a.data.intensity ? b : a);
+    rawQueue.push(fmtTarget(allMax, '歷史最高'));
+
+    const filtered = [];
+    rawQueue.sort((a, b) => a.amp - b.amp).forEach(item => {
+      if (filtered.length === 0 || item.amp - filtered[filtered.length - 1].amp >= 0.5) {
+        filtered.push(item);
+      } else if (item.scopeLabel === '歷史最高') {
+        filtered[filtered.length - 1] = item;
+      }
+    });
+    return filtered;
+  }
+
+  function startHold(polarity, btnEl, e) {
+    if (holdState) return;
+    resizeCanvas();
+    const stageRect = document.getElementById('reactorStage').getBoundingClientRect();
+    const btnRect = btnEl.getBoundingClientRect();
+    const cx = (btnRect.left - stageRect.left) + btnRect.width / 2;
+    const cy = (btnRect.top - stageRect.top) + btnRect.height / 2;
+
+    if (inputMode === 'pure') {
+      holdState = {
+        polarity, cx, cy,
+        startX: e ? e.clientX : 0,
+        startY: e ? e.clientY : 0,
+        startTime: performance.now(),
+        pure: true
+      };
+      return;
+    }
+
+    const ov = document.getElementById('holdOverlay');
+    ov.className = 'hold-overlay theme-' + polarity;
+
+    holdState = {
+      polarity, cx, cy,
+      startX: e ? e.clientX : 0,
+      startY: e ? e.clientY : 0,
+      startTime: performance.now(),
+      ripples: [{ born: performance.now() }],
+      lastRipple: performance.now(),
+      immersive: false,
+      locked: false,
+      queue: buildRaceQueue(polarity),
+      qIdx: 0,
+      warnedIdx: -1,
+      surpassFlash: 0
+    };
+    requestAnimationFrame(drawRippleFrame);
+  }
+
+  function endHold(cancel) {
+    if (!holdState) return;
+    const st = holdState;
+    holdState = null;
+
+    if (st.pure) {
+      if (cancel) return;
+      flashes.push({ cx: st.cx, cy: st.cy, born: performance.now(), polarity: st.polarity });
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch(_){}
+      requestAnimationFrame(drawFlashFrame);
+      recordTap(st.polarity, 1, 'pure');
+      return;
+    }
+
+    const ov = document.getElementById('holdOverlay');
+    ov.classList.remove('active', 'theme-black', 'theme-white');
+    fullCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    const elapsedMs = performance.now() - st.startTime;
+    document.getElementById('holdHint').textContent = '輕點 (0.2s) 記錄 · 長按不放 進入全螢幕消磁';
+
+    if (cancel || elapsedMs < 200) {
+      return;
+    }
+
+    const elapsedSec = elapsedMs / 1000;
+    const intensity = calcAmpFromElapsed(elapsedSec);
+    if (elapsedMs >= 450) {
+      flashes.push({ cx: st.cx, cy: st.cy, born: performance.now(), polarity: st.polarity });
+      if (navigator.vibrate) try { navigator.vibrate([15, 30, 20]); } catch(_){}
+      requestAnimationFrame(drawFlashFrame);
+    }
+
+    recordTap(st.polarity, intensity, 'hold');
+  }
+
+  function drawRippleFrame(now) {
+    if (!holdState || holdState.pure) return;
+    const elapsedSec = (now - holdState.startTime) / 1000;
+    const estAmp = calcAmpFromElapsed(elapsedSec);
+
+    if (now - holdState.lastRipple > 1050) {
+      holdState.ripples.push({ born: now });
+      holdState.lastRipple = now;
+    }
+
+    if (!holdState.locked && elapsedSec >= 0.2) {
+      holdState.locked = true;
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch(_){}
+    }
+    if (!holdState.immersive && elapsedSec >= 0.45) {
+      holdState.immersive = true;
+      document.getElementById('holdOverlay').classList.add('active');
+    }
+
+    const isBlack = holdState.polarity === 'black';
+    const waveRgb = isBlack ? '17, 17, 17' : '255, 255, 255';
+    const warnRgb = isBlack ? '200, 90, 23' : '234, 230, 139';
+    const warnHex = isBlack ? '#B4480E' : '#EAE68B';
+    const passRgb = isBlack ? '43, 91, 122' : '165, 196, 212';
+    const passHex = isBlack ? '#2B5B7A' : '#A5C4D4';
+    const faintStroke = isBlack ? 'rgba(17, 17, 17, 0.09)' : 'rgba(255, 255, 255, 0.07)';
+
+    if (holdState.immersive) {
+      const fw = window.innerWidth;
+      const fh = window.innerHeight;
+      const fcx = fw / 2;
+      const fcy = fh / 2 + 28;
+      fullCtx.clearRect(0, 0, fw, fh);
+
+      const maxR = Math.min(fw, fh) * 0.46;
+      const coreR = 56;
+
+      const drawSolidOrb = orbR => {
+        const outerR = orbR + 18;
+        const g = fullCtx.createRadialGradient(fcx, fcy, coreR * 0.3, fcx, fcy, outerR);
+        if (isBlack) {
+          g.addColorStop(0, 'rgba(10, 10, 10, 1)');
+          g.addColorStop(0.55, 'rgba(16, 16, 16, 0.98)');
+          g.addColorStop(0.82, 'rgba(28, 28, 28, 0.88)');
+          g.addColorStop(0.94, 'rgba(60, 60, 60, 0.35)');
+          g.addColorStop(1, 'rgba(17, 17, 17, 0)');
+        } else {
+          g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          g.addColorStop(0.55, 'rgba(246, 246, 246, 0.98)');
+          g.addColorStop(0.82, 'rgba(232, 232, 232, 0.88)');
+          g.addColorStop(0.94, 'rgba(200, 200, 200, 0.32)');
+          g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        }
+        fullCtx.beginPath();
+        fullCtx.arc(fcx, fcy, outerR, 0, Math.PI * 2);
+        fullCtx.fillStyle = g;
+        fullCtx.fill();
+
+        const innerBands = [0.45, 0.72];
+        innerBands.forEach(frac => {
+          const br = coreR + (orbR - coreR) * frac;
+          if (br > coreR + 6) {
+            fullCtx.beginPath();
+            fullCtx.arc(fcx, fcy, br, 0, Math.PI * 2);
+            fullCtx.strokeStyle = isBlack ? 'rgba(255, 255, 255, 0.06)' : 'rgba(17, 17, 17, 0.06)';
+            fullCtx.lineWidth = 1;
+            fullCtx.stroke();
+          }
+        });
+      };
+
+      while (holdState.qIdx < holdState.queue.length && estAmp >= holdState.queue[holdState.qIdx].amp) {
+        holdState.qIdx++;
+        holdState.surpassFlash = now;
+        if (navigator.vibrate) try { navigator.vibrate(25); } catch(_){}
+      }
+
+      const nextTarget = holdState.queue[holdState.qIdx];
+      const raceBox = document.getElementById('holdRaceBox');
+      const raceMain = document.getElementById('holdRaceMain');
+      const raceSub = document.getElementById('holdRaceSub');
+
+      if (holdState.queue.length === 0) {
+        raceBox.classList.remove('warning');
+        raceMain.textContent = '建立個人首筆基準刻度…';
+        raceSub.textContent = '';
+      } else if (!nextTarget) {
+        const topRec = holdState.queue[holdState.queue.length - 1];
+        raceBox.classList.add('warning');
+        raceMain.textContent = `已刷新最高紀錄（原 ${topRec.timeTag} · ${topRec.roleName} · ${topRec.amp.toFixed(1)}）`;
+        raceSub.textContent = topRec.note ? `「${topRec.note}」` : '確認感受強於過往，或可隨時放手';
+      } else {
+        const dist = nextTarget.amp - estAmp;
+        const isWarn = dist <= 0.8;
+        raceBox.classList.toggle('warning', isWarn);
+        if (isWarn && holdState.warnedIdx !== holdState.qIdx) {
+          holdState.warnedIdx = holdState.qIdx;
+          if (navigator.vibrate) try { navigator.vibrate(10); } catch(_){}
+        }
+        const prefix = isWarn ? '即將超越 ▸ ' : `下一目標 (${nextTarget.scopeLabel})：`;
+        raceMain.textContent = `${prefix}${nextTarget.timeTag} · ${nextTarget.roleName} · ${nextTarget.amp.toFixed(1)}`;
+        raceSub.textContent = nextTarget.note ? `「${nextTarget.note}」` : (isWarn ? '若未強於此感，可在此放手' : '');
+      }
+
+      if (holdMode === 'A') {
+        const orbR = coreR + (maxR - coreR) * (1 - Math.exp(-0.22 * Math.max(0, estAmp - 1.0)));
+        drawSolidOrb(orbR);
+
+        fullCtx.beginPath();
+        fullCtx.arc(fcx, fcy, coreR, 0, Math.PI * 2);
+        fullCtx.strokeStyle = isBlack ? 'rgba(255, 255, 255, 0.25)' : 'rgba(17, 17, 17, 0.22)';
+        fullCtx.lineWidth = 1;
+        fullCtx.setLineDash([3, 3]);
+        fullCtx.stroke();
+        fullCtx.setLineDash([]);
+
+        if (nextTarget) {
+          const dist = Math.max(0, nextTarget.amp - estAmp);
+          if (dist <= 2.2) {
+            const proximity = Math.max(0, Math.min(1, 1 - dist / 2.2));
+            const ringR = coreR + (maxR - coreR) * (1 - proximity);
+            const grad = fullCtx.createRadialGradient(fcx, fcy, Math.max(coreR * 0.6, ringR - 36), fcx, fcy, ringR);
+            grad.addColorStop(0, `rgba(${warnRgb}, 0)`);
+            grad.addColorStop(1, `rgba(${warnRgb}, ${(0.14 + proximity * 0.38).toFixed(3)})`);
+            fullCtx.beginPath();
+            fullCtx.arc(fcx, fcy, ringR, 0, Math.PI * 2);
+            fullCtx.fillStyle = grad;
+            fullCtx.fill();
+            fullCtx.strokeStyle = `rgba(${warnRgb}, ${(0.45 + proximity * 0.55).toFixed(3)})`;
+            fullCtx.lineWidth = dist <= 0.8 ? 2.6 : 1.5;
+            fullCtx.stroke();
+          }
+        }
+      } else {
+        const rOfAmp = a => coreR + (maxR - coreR) * (1 - Math.exp(-0.22 * Math.max(0, a - 1.0)));
+        const curR = rOfAmp(estAmp);
+        drawSolidOrb(curR);
+
+        holdState.queue.forEach((t, idx) => {
+          const tr = rOfAmp(t.amp);
+          const ang = -Math.PI * 0.72 + idx * 0.62;
+          const mx = fcx + Math.cos(ang) * tr;
+          const my = fcy + Math.sin(ang) * tr;
+
+          if (idx < holdState.qIdx) {
+            const inColor = isBlack ? 'rgba(165, 196, 212, 0.42)' : 'rgba(43, 91, 122, 0.35)';
+            const inDot = isBlack ? '#A5C4D4' : '#2B5B7A';
+            fullCtx.beginPath();
+            fullCtx.arc(fcx, fcy, tr, 0, Math.PI * 2);
+            fullCtx.strokeStyle = inColor;
+            fullCtx.lineWidth = 1;
+            fullCtx.stroke();
+            fullCtx.beginPath();
+            fullCtx.arc(mx, my, 3, 0, Math.PI * 2);
+            fullCtx.fillStyle = inDot;
+            fullCtx.fill();
+            fullCtx.fillStyle = inDot;
+            fullCtx.font = '10px monospace';
+            fullCtx.textAlign = 'center';
+            fullCtx.fillText(t.amp.toFixed(1), mx, my - 7);
+          } else if (idx === holdState.qIdx && (t.amp - estAmp) <= 1.8) {
+            const d = Math.max(0, t.amp - estAmp);
+            const prox = Math.max(0, Math.min(1, 1 - d / 1.8));
+            const glowGrad = fullCtx.createRadialGradient(fcx, fcy, Math.max(coreR, tr - 20), fcx, fcy, tr + 14);
+            glowGrad.addColorStop(0, `rgba(${warnRgb}, 0)`);
+            glowGrad.addColorStop(0.65, `rgba(${warnRgb}, ${(0.16 + prox * 0.3).toFixed(3)})`);
+            glowGrad.addColorStop(1, `rgba(${warnRgb}, 0)`);
+            fullCtx.beginPath();
+            fullCtx.arc(fcx, fcy, tr + 14, 0, Math.PI * 2);
+            fullCtx.fillStyle = glowGrad;
+            fullCtx.fill();
+
+            fullCtx.beginPath();
+            fullCtx.arc(fcx, fcy, tr, 0, Math.PI * 2);
+            fullCtx.strokeStyle = `rgba(${warnRgb}, ${(0.45 + prox * 0.55).toFixed(3)})`;
+            fullCtx.lineWidth = 1.4 + prox * 1.6;
+            fullCtx.stroke();
+
+            fullCtx.beginPath();
+            fullCtx.arc(mx, my, 3.5 + prox * 2, 0, Math.PI * 2);
+            fullCtx.fillStyle = warnHex;
+            fullCtx.fill();
+            fullCtx.fillStyle = warnHex;
+            fullCtx.font = `bold ${Math.round(11 + prox * 4)}px monospace`;
+            fullCtx.textAlign = 'center';
+            fullCtx.fillText(t.amp.toFixed(1), mx, my - 9);
+          } else {
+            fullCtx.beginPath();
+            fullCtx.arc(fcx, fcy, tr, 0, Math.PI * 2);
+            fullCtx.strokeStyle = faintStroke;
+            fullCtx.lineWidth = 0.8;
+            fullCtx.stroke();
+          }
+        });
+      }
+
+      if (holdState.surpassFlash && now - holdState.surpassFlash < 450) {
+        const fAge = (now - holdState.surpassFlash) / 450;
+        fullCtx.beginPath();
+        fullCtx.arc(fcx, fcy, coreR + fAge * (maxR - coreR), 0, Math.PI * 2);
+        fullCtx.strokeStyle = `rgba(${waveRgb}, ${(1 - fAge) * 0.7})`;
+        fullCtx.lineWidth = 2.5;
+        fullCtx.stroke();
+      }
+
+      const phase = Math.floor(elapsedSec % 16);
+      const cue = phase < 4 ? '吸氣 4s' : phase < 8 ? '屏息 4s' : phase < 12 ? '吐氣 4s' : '屏息 4s';
+      document.getElementById('holdAmpVal').textContent = estAmp.toFixed(1);
+      document.getElementById('holdPaceCue').textContent = `${cue} · 鬆手即大放光明並封存`;
+    } else {
+      const w = canvas.width / window.devicePixelRatio;
+      const h = canvas.height / window.devicePixelRatio;
+      const stageRgb = isBlack ? '165, 196, 212' : '255, 255, 255';
+      ctx.clearRect(0, 0, w, h);
+      holdState.ripples.forEach(rp => {
+        const age = (now - rp.born) / 1000;
+        const r = 46 + 140 * (1 - Math.exp(-age * 0.6));
+        const alpha = Math.max(0, 0.45 * Math.exp(-age * 0.5));
+        ctx.beginPath();
+        ctx.arc(holdState.cx, holdState.cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${stageRgb}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      });
+    }
+
+    requestAnimationFrame(drawRippleFrame);
+  }
+
+  function drawFlashFrame(now) {
+    const w = canvas.width / window.devicePixelRatio;
+    const h = canvas.height / window.devicePixelRatio;
+    ctx.clearRect(0, 0, w, h);
+    let alive = false;
+    flashes.forEach(fl => {
+      const age = (now - fl.born) / 1000;
+      if (age < 0.8) {
+        alive = true;
+        const r = 30 + age * 260;
+        const alpha = (1 - age / 0.8) * 0.45;
+        const grad = ctx.createRadialGradient(fl.cx, fl.cy, 2, fl.cx, fl.cy, r);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(fl.cx, fl.cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    if (alive) requestAnimationFrame(drawFlashFrame);
+    else flashes = [];
+  }
+
+  function bindOrb(id, polarity) {
+    const el = document.getElementById(id);
+    el.addEventListener('pointerdown', e => { e.preventDefault(); startHold(polarity, el, e); });
+  }
+  window.addEventListener('pointermove', e => {
+    if (!holdState || holdState.immersive) return;
+    if (Math.hypot(e.clientX - holdState.startX, e.clientY - holdState.startY) > 14) {
+      endHold(true);
+    }
+  });
+  window.addEventListener('pointerup', () => { if (holdState) endHold(false); });
+  window.addEventListener('pointercancel', () => { if (holdState) endHold(true); });
+  window.addEventListener('blur', () => { if (holdState) endHold(true); });
+  document.getElementById('holdOverlay').addEventListener('click', () => { if (holdState) endHold(false); });
+
+  function renderQuickNoteRoles() {
+    const it = itemsMap[lastTapIdForNote];
+    const curRole = it ? (it.data.roleId || '') : '';
+    const roles = getRoles();
+    const lbl = document.getElementById('quickNoteRoleLabel');
+    if (lbl) {
+      lbl.textContent = curRole ? '已選向度（可點擊更換）' : '尚未分類！請點選向度標籤';
+      lbl.style.color = curRole ? 'var(--accent-blue)' : 'var(--accent-yellow)';
+    }
+    document.getElementById('quickNoteRoles').innerHTML = roles.map(r => `
+      <div class="role-chip ${curRole === r.id ? 'selected' : ''}" onclick="setQuickNoteRole('${r.id}')">
+        <span class="dot" style="background:${r.color}"></span>
+        <span>${escHtml(r.name)}</span>
+      </div>
+    `).join('');
+  }
+  window.setQuickNoteRole = function(rid) {
+    const it = itemsMap[lastTapIdForNote];
+    if (!it) return;
+    upsertItem(it.id, it.kind, { ...it.data, roleId: rid });
+    renderQuickNoteRoles();
+    clearTimeout(quickNoteTimer);
+    quickNoteTimer = setTimeout(() => {
+      if (document.activeElement !== document.getElementById('quickNoteInput')) hideQuickNote();
+    }, 3500);
+  };
+  function showQuickNoteBar(tapId) {
+    lastTapIdForNote = tapId;
+    const it = itemsMap[tapId];
+    const hasRole = !!(it && it.data.roleId);
+    const bar = document.getElementById('quickNoteBar');
+    const inp = document.getElementById('quickNoteInput');
+    inp.value = '';
+    renderQuickNoteRoles();
+    bar.classList.add('show');
+    clearTimeout(quickNoteTimer);
+    quickNoteTimer = setTimeout(() => {
+      if (document.activeElement !== inp) hideQuickNote();
+    }, hasRole ? 3800 : 6500);
+    inp.onfocus = () => clearTimeout(quickNoteTimer);
+  }
+  window.hideQuickNote = function() {
+    clearTimeout(quickNoteTimer);
+    document.getElementById('quickNoteBar').classList.remove('show');
+  };
+  window.submitQuickNote = function() {
+    const val = document.getElementById('quickNoteInput').value.trim();
+    const it = itemsMap[lastTapIdForNote];
+    if (it && val) {
+      upsertItem(it.id, it.kind, { ...it.data, note: val });
+      showToast('已補記事件');
+    }
+    hideQuickNote();
+  };
+
+  function recordTap(polarity, intensity, mode) {
+    const tapMode = mode === 'pure' ? 'pure' : 'hold';
+    const tapId = uid('tap');
+    upsertItem(tapId, 'tap', {
+      ts: Date.now(),
+      userId: activeUserId,
+      mode: tapMode,
+      polarity,
+      intensity,
+      roleId: selectedRoleId || '',
+      note: ''
+    });
+    if (tapMode === 'pure') {
+      const label = polarity === 'black' ? '黑 (-1)' : '白 (+1)';
+      showToast(`已打點 ${label}`);
+    } else {
+      const label = polarity === 'black' ? '黑(廢熱)' : '白(自洽)';
+      showToast(`已記錄 ${label} · 振幅 ${intensity.toFixed(1)}`);
+    }
+    showQuickNoteBar(tapId);
+  }
+
+  window.softDeleteTap = function(id) {
+    const it = itemsMap[id];
+    if (!it) return;
+    upsertItem(id, it.kind, it.data, true);
+    showToast('已移除該筆記錄');
+  };
+
+  // === RENDER VIEW 1 ===
+  function renderTapView() {
+    const today = localDateStr(Date.now());
+    document.getElementById('todayDateLabel').textContent = today;
+
+    const roles = getRoles();
+    if (selectedRoleId && !roles.some(r => r.id === selectedRoleId)) selectedRoleId = null;
+    const ring = document.getElementById('tapRoleRing');
+    ring.innerHTML = roles.map(r => `
+      <div class="role-chip ${r.id === selectedRoleId ? 'selected' : ''}" onclick="selectTapRole('${r.id}')">
+        <span class="dot" style="background:${r.color}"></span>
+        <span>${escHtml(r.name)}</span>
+      </div>
+    `).join('');
+    const hintEl = document.getElementById('tapRoleHint');
+    if (hintEl) {
+      const selR = roles.find(r => r.id === selectedRoleId);
+      const g = ROLE_GUIDE[selectedRoleId];
+      hintEl.textContent = g
+        ? `${selR.name}｜${g.attr}`
+        : (selR ? `${selR.name}｜自訂向度` : '未指定向度（可選，亦可稍後補標）');
+    }
+
+    const activeStream = inputMode === 'pure' ? 'pure' : 'hold';
+    const todayTaps = getTaps(activeStream).filter(it => localDateStr(it.data.ts) === today);
+    let net = 0, wCnt = 0, bCnt = 0;
+    todayTaps.forEach(it => {
+      const isW = it.data.polarity === 'white';
+      if (isW) wCnt++; else bCnt++;
+      const stepVal = activeStream === 'pure' ? 1 : Number(it.data.intensity);
+      net += isW ? stepVal : -stepVal;
+    });
+    net = activeStream === 'pure' ? Math.round(net) : Number(net.toFixed(1));
+    const thr = activeStream === 'pure' ? 2 : 4;
+    document.getElementById('todayNetBadge').textContent = `NET: ${net > 0 ? '+' : ''}${net}`;
+    document.getElementById('heroHeadline').textContent =
+      todayTaps.length === 0 ? '器爐待命。' :
+      net < -thr ? '盤面震盪下探。' :
+      net > thr ? '氣思穩健收斂。' : '盤勢拉鋸中。';
+    document.getElementById('heroSubline').textContent = activeStream === 'pure'
+      ? `純打點 ${todayTaps.length} 次（${wCnt} 白 · ${bCnt} 黑）· 無程度負擔`
+      : `量尺消磁 ${todayTaps.length} 次 · 輕點記錄，長按啟動全螢幕消磁`;
+
+    if (activeStream === 'pure') {
+      const cntEl = document.getElementById('pureMiniCount');
+      if (cntEl) cntEl.textContent = `${wCnt} 白 · ${bCnt} 黑`;
+      renderStepTickerSvg(document.getElementById('pureMiniSvg'), todayTaps, 320, 58);
+    }
+
+    const listEl = document.getElementById('todayTapList');
+    if (todayTaps.length === 0) {
+      listEl.innerHTML = `<div class="muted">${activeStream === 'pure' ? '今日尚無純打點記錄。' : '今日尚無量尺消磁記錄。'}</div>`;
+    } else {
+      const roleMap = Object.fromEntries(roles.map(r => [r.id, r]));
+      listEl.innerHTML = [...todayTaps].reverse().map(it => {
+        const d = it.data;
+        const r = roleMap[d.roleId] || { name: '未歸類', color: '#666' };
+        const valText = activeStream === 'pure'
+          ? (d.polarity === 'black' ? '黑 (-1)' : '白 (+1)')
+          : `${d.polarity === 'black' ? '黑' : '白'} · ${Number(d.intensity).toFixed(1)}`;
+        return `
+          <div class="tap-item" style="cursor:pointer;" onclick="openTapEditModal('${it.id}')">
+            <div class="tap-badge" style="flex-wrap:wrap;">
+              <span class="${d.polarity === 'black' ? 'pill-b' : 'pill-w'}"></span>
+              <span>${localTimeStr(d.ts)}</span>
+              <span>${valText}</span>
+              <span class="role-chip" style="padding:2px 8px; font-size:11px; pointer-events:none;">
+                <span class="dot" style="background:${r.color}"></span>${escHtml(r.name)}
+              </span>
+              ${d.note ? `<span class="muted" style="font-size:11.5px;">「${escHtml(d.note)}」</span>` : ''}
+            </div>
+            <button class="btn btn-sm" style="border:none; color:var(--text-muted);" onclick="event.stopPropagation(); softDeleteTap('${it.id}')">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  function renderStepTickerSvg(svgEl, dayTaps, W, H) {
+    if (!svgEl) return;
+    if (!dayTaps || dayTaps.length === 0) {
+      const midY = (H / 2).toFixed(1);
+      svgEl.innerHTML = `<line x1="8" y1="${midY}" x2="${W - 8}" y2="${midY}" stroke="#2C2C2C" stroke-dasharray="3,3" />
+        <text x="${W / 2}" y="${H / 2 + 4}" fill="#666" font-family="monospace" font-size="10" text-anchor="middle">輕點黑／白，即時繪出今日脈動</text>`;
+      return;
+    }
+    let cur = 0;
+    const pts = [{ val: 0, pol: 'base', ts: dayTaps[0].data.ts }];
+    dayTaps.forEach(it => {
+      const step = it.data.mode === 'pure' ? 1 : Number(it.data.intensity);
+      cur += it.data.polarity === 'white' ? step : -step;
+      pts.push({ val: cur, pol: it.data.polarity, ts: it.data.ts });
+    });
+    let minV = 0, maxV = 0;
+    pts.forEach(p => { if (p.val < minV) minV = p.val; if (p.val > maxV) maxV = p.val; });
+    if (minV === maxV) { minV -= 1; maxV += 1; }
+    const padX = 12, padY = 10;
+    const yOf = v => padY + (H - padY * 2) - ((v - minV) / (maxV - minV)) * (H - padY * 2);
+    const xOf = i => pts.length === 1 ? W / 2 : padX + (i / (pts.length - 1)) * (W - padX * 2);
+    const zeroY = yOf(0).toFixed(1);
+    let poly = '';
+    pts.forEach((p, i) => {
+      const x = xOf(i).toFixed(1), y = yOf(p.val).toFixed(1);
+      if (i > 0) {
+        const prevY = yOf(pts[i - 1].val).toFixed(1);
+        poly += ` L ${x} ${prevY} L ${x} ${y}`;
+      } else {
+        poly = `M ${x} ${y}`;
+      }
+    });
+    let dots = '';
+    pts.forEach((p, i) => {
+      if (i === 0) return;
+      const x = xOf(i).toFixed(1), y = yOf(p.val).toFixed(1);
+      const isLast = i === pts.length - 1;
+      const fill = p.pol === 'white' ? '#F2F2F2' : '#141414';
+      const stroke = isLast ? '#E63946' : (p.pol === 'white' ? '#F2F2F2' : '#8E8E93');
+      dots += `<circle cx="${x}" cy="${y}" r="${isLast ? 3.8 : 2.6}" fill="${fill}" stroke="${stroke}" stroke-width="${isLast ? 1.8 : 1.2}" />`;
+    });
+    svgEl.innerHTML = `<line x1="${padX}" y1="${zeroY}" x2="${W - padX}" y2="${zeroY}" stroke="#2C2C2C" stroke-dasharray="3,3" />
+      <path d="${poly}" fill="none" stroke="#A5C4D4" stroke-width="1.6" stroke-linejoin="round" />${dots}`;
+  }
+  window.selectTapRole = function(id) {
+    selectedRoleId = (selectedRoleId === id) ? null : id;
+    renderTapView();
+  };
+
+  // === MODULE 2: STOCK K-LINE, MA & ROLE RADAR ===
+  function buildDailyCandles(taps) {
+    const byDate = {};
+    taps.forEach(it => {
+      const ds = localDateStr(it.data.ts);
+      if (!byDate[ds]) byDate[ds] = [];
+      byDate[ds].push(it.data);
+    });
+    const dates = Object.keys(byDate).sort();
+    let prevClose = 0;
+    const candles = dates.map(ds => {
+      const list = byDate[ds];
+      const open = prevClose;
+      let cur = open, high = open, low = open;
+      list.forEach(t => {
+        cur += (t.polarity === 'white' ? t.intensity : -t.intensity);
+        if (cur > high) high = cur;
+        if (cur < low) low = cur;
+      });
+      const close = cur;
+      prevClose = close;
+      return { date: ds, open, high, low, close, volume: list.length, taps: list };
+    });
+
+    // MA5 & MA14
+    candles.forEach((c, idx) => {
+      const s5 = candles.slice(Math.max(0, idx - 4), idx + 1);
+      c.ma5 = s5.reduce((a, b) => a + b.close, 0) / s5.length;
+      const s14 = candles.slice(Math.max(0, idx - 13), idx + 1);
+      c.ma14 = s14.reduce((a, b) => a + b.close, 0) / s14.length;
+    });
+    return candles;
+  }
+
+  window.setChartStream = function(stream) {
+    chartStream = (stream === 'hold') ? 'hold' : 'pure';
+    localStorage.setItem('snp_chart_stream_v1', chartStream);
+    selectedChartDate = null;
+    renderChartView();
+  };
+  window.filterByRole = function(roleId) {
+    chartFilterRoleId = roleId;
+    renderChartView();
+  };
+  window.selectChartDay = function(dateStr) {
+    selectedChartDate = dateStr;
+    renderChartView();
+  };
+
+  function renderChartView() {
+    const bCP = document.getElementById('tabChartPure');
+    const bCH = document.getElementById('tabChartHold');
+    const badge = document.getElementById('chartStreamBadge');
+    if (bCP) bCP.classList.toggle('active', chartStream === 'pure');
+    if (bCH) bCH.classList.toggle('active', chartStream === 'hold');
+    if (badge) badge.textContent = chartStream === 'pure' ? 'PURE TAP (+1/-1)' : 'AMPLITUDE';
+
+    const roles = getRoles();
+    const filterEl = document.getElementById('chartRoleFilter');
+    filterEl.innerHTML = `<div class="role-chip ${!chartFilterRoleId ? 'selected' : ''}" onclick="filterByRole(null)">全部</div>` +
+      roles.map(r => `<div class="role-chip ${chartFilterRoleId === r.id ? 'selected' : ''}" onclick="filterByRole('${r.id}')">
+        <span class="dot" style="background:${r.color}"></span>${escHtml(r.name)}</div>`).join('');
+
+    const roleObj = roles.find(r => r.id === chartFilterRoleId);
+    document.getElementById('chartFilterLabel').textContent = roleObj ? `過濾：${roleObj.name}` : '全部角色';
+
+    const allTaps = getTaps(chartStream);
+    const filteredTaps = chartFilterRoleId ? allTaps.filter(it => it.data.roleId === chartFilterRoleId) : allTaps;
+    const candles = buildDailyCandles(filteredTaps).slice(-20);
+
+    const svg = document.getElementById('klineSvg');
+    if (candles.length === 0) {
+      svg.innerHTML = `<text x="340" y="140" fill="#8E8E93" font-family="monospace" font-size="13" text-anchor="middle">尚無盤面數據（可至設定頁生成 14 天模擬盤面）</text>`;
+      renderRadar(allTaps);
+      renderMetrics(candles, allTaps);
+      return;
+    }
+
+    const W = 680, H = 280, padL = 42, padR = 16, padT = 18, volH = 44, chartH = H - padT - volH - 26;
+    let minV = Infinity, maxV = -Infinity, maxVol = 1;
+    candles.forEach(c => {
+      minV = Math.min(minV, c.low, c.ma5, c.ma14);
+      maxV = Math.max(maxV, c.high, c.ma5, c.ma14);
+      if (c.volume > maxVol) maxVol = c.volume;
+    });
+    if (minV === maxV) { minV -= 5; maxV += 5; }
+    const padRange = (maxV - minV) * 0.12;
+    minV -= padRange; maxV += padRange;
+
+    const yOf = val => padT + chartH - ((val - minV) / (maxV - minV)) * chartH;
+    const step = (W - padL - padR) / candles.length;
+    const barW = Math.max(8, Math.min(20, step * 0.56));
+
+    let html = '';
+    // Horizontal grid
+    [minV, (minV + maxV) / 2, maxV].forEach(v => {
+      const y = yOf(v);
+      html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#252525" stroke-dasharray="3,3" />`;
+      html += `<text x="${padL - 6}" y="${y + 4}" fill="#666" font-family="monospace" font-size="10" text-anchor="end">${v.toFixed(0)}</text>`;
+    });
+
+    // MA polylines
+    const ma5Pts = candles.map((c, i) => `${(padL + step * (i + 0.5)).toFixed(1)},${yOf(c.ma5).toFixed(1)}`).join(' ');
+    const ma14Pts = candles.map((c, i) => `${(padL + step * (i + 0.5)).toFixed(1)},${yOf(c.ma14).toFixed(1)}`).join(' ');
+    const firstX = (padL + step * 0.5).toFixed(1);
+    const lastX = (padL + step * (candles.length - 0.5)).toFixed(1);
+    const baseChartY = (padT + chartH).toFixed(1);
+    html += `<defs><linearGradient id="maArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(234,230,139,0.16)" /><stop offset="100%" stop-color="rgba(234,230,139,0)" /></linearGradient></defs>`;
+    html += `<polygon fill="url(#maArea)" points="${firstX},${baseChartY} ${ma14Pts} ${lastX},${baseChartY}" />`;
+    html += `<polyline fill="none" stroke="#A5C4D4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" points="${ma5Pts}" />`;
+    html += `<polyline fill="none" stroke="#EAE68B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.9" points="${ma14Pts}" />`;
+
+    // Candles & Volume
+    const volBaseY = H - 20;
+    candles.forEach((c, i) => {
+      const cx = padL + step * (i + 0.5);
+      const isUp = c.close >= c.open;
+      const yOpen = yOf(c.open), yClose = yOf(c.close);
+      const yHigh = yOf(c.high), yLow = yOf(c.low);
+      const bodyTop = Math.min(yOpen, yClose);
+      const bodyH = Math.max(3, Math.abs(yClose - yOpen));
+      const isSel = selectedChartDate === c.date;
+
+      if (isSel) {
+        html += `<rect x="${cx - step * 0.45}" y="${padT}" width="${step * 0.9}" height="${chartH + volH}" fill="rgba(255,255,255,0.05)" rx="4" />`;
+      }
+      // Wick
+      html += `<line x1="${cx}" y1="${yHigh}" x2="${cx}" y2="${yLow}" stroke="${isUp ? '#F2F2F2' : '#777'}" stroke-width="1.4" />`;
+      // Body
+      html += `<rect x="${cx - barW / 2}" y="${bodyTop}" width="${barW}" height="${bodyH}"
+        fill="${isUp ? '#F2F2F2' : '#141414'}" stroke="${isUp ? '#F2F2F2' : '#8E8E93'}" stroke-width="1.4" rx="1.5"
+        style="cursor:pointer" onclick="selectChartDay('${c.date}')" />`;
+
+      // Volume tick
+      const vh = Math.max(3, (c.volume / maxVol) * (volH - 8));
+      html += `<rect x="${cx - barW * 0.3}" y="${volBaseY - vh}" width="${barW * 0.6}" height="${vh}"
+        fill="${isUp ? 'rgba(242,242,242,0.35)' : 'rgba(142,142,147,0.35)'}" rx="1" />`;
+
+      // Date label every few bars
+      if (i === 0 || i === candles.length - 1 || i % Math.ceil(candles.length / 5) === 0) {
+        html += `<text x="${cx}" y="${H - 5}" fill="#777" font-family="monospace" font-size="9.5" text-anchor="middle">${c.date.slice(5)}</text>`;
+      }
+    });
+
+    svg.innerHTML = html;
+
+    const selCandle = candles.find(c => c.date === selectedChartDate);
+    const fmt = v => chartStream === 'pure' ? Math.round(v) : v.toFixed(1);
+    document.getElementById('selectedDaySummary').textContent = selCandle
+      ? `選定 ${selCandle.date}：開 ${fmt(selCandle.open)} / 高 ${fmt(selCandle.high)} / 低 ${fmt(selCandle.low)} / 收 ${fmt(selCandle.close)}（共 ${selCandle.volume} 次）`
+      : '點擊任一日 K 棒，下方羅盤將高亮該日受力分布與當日分時脈動。';
+
+    const targetDate = selectedChartDate || (candles.length ? candles[candles.length - 1].date : localDateStr(Date.now()));
+    const dayTaps = filteredTaps.filter(it => localDateStr(it.data.ts) === targetDate);
+    const intraEl = document.getElementById('chartDayIntraday');
+    if (intraEl) {
+      if (dayTaps.length > 0) {
+        intraEl.innerHTML = `<div class="intraday-mini" style="max-width:100%; margin-top:4px;">
+          <div class="intraday-mini-head">
+            <span>${targetDate} 分時脈動（${dayTaps.length} 筆）</span>
+            <span>${dayTaps.filter(t => t.data.polarity === 'white').length} 白 · ${dayTaps.filter(t => t.data.polarity === 'black').length} 黑</span>
+          </div>
+          <svg id="chartIntraSvg" viewBox="0 0 600 64" style="width:100%; height:64px; display:block;"></svg>
+        </div>`;
+        renderStepTickerSvg(document.getElementById('chartIntraSvg'), dayTaps, 600, 64);
+      } else {
+        intraEl.innerHTML = '';
+      }
+    }
+
+    const radarTaps = selectedChartDate
+      ? allTaps.filter(it => localDateStr(it.data.ts) === selectedChartDate)
+      : allTaps;
+    renderRadar(radarTaps);
+    renderMetrics(candles, allTaps);
+  }
+
+  window.setRadarMode = function(mode) {
+    radarMode = mode;
+    renderChartView();
+  };
+
+  function smoothClosedPath(pts, tension = 0.48) {
+    const n = pts.length;
+    if (n < 3) return '';
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const p3 = pts[(i + 2) % n];
+      const cp1x = p1.x + ((p2.x - p0.x) / 6) * (tension * 2);
+      const cp1y = p1.y + ((p2.y - p0.y) / 6) * (tension * 2);
+      const cp2x = p2.x - ((p3.x - p1.x) / 6) * (tension * 2);
+      const cp2y = p2.y - ((p3.y - p1.y) / 6) * (tension * 2);
+      d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    return d + ' Z';
+  }
+
+  function drawBipolarOctagon(svgEl, roles, scores, interactive) {
+    const cx = 190, cy = 190;
+    const rOf = v => 76 + v * 10.4;
+    const n = roles.length;
+    if (n < 3) {
+      svgEl.innerHTML = `<text x="190" y="190" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
+      return;
+    }
+
+    let html = `
+      <defs>
+        <radialGradient id="fluidPos" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="rgba(165,196,212,0.06)" />
+          <stop offset="65%" stop-color="rgba(165,196,212,0.22)" />
+          <stop offset="100%" stop-color="rgba(242,242,242,0.36)" />
+        </radialGradient>
+        <radialGradient id="fluidNeg" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="rgba(224,122,95,0.38)" />
+          <stop offset="65%" stop-color="rgba(224,122,95,0.16)" />
+          <stop offset="100%" stop-color="rgba(165,196,212,0.05)" />
+        </radialGradient>
+        <filter id="softGlow" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+    `;
+
+    [-5, -2.5, 0, 2.5, 5].forEach(lv => {
+      const r = rOf(lv);
+      const isZero = lv === 0;
+      html += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
+        stroke="${isZero ? 'rgba(165,196,212,0.45)' : 'rgba(255,255,255,0.06)'}"
+        stroke-width="${isZero ? '1.3' : '1'}"
+        ${isZero ? 'stroke-dasharray="3,4"' : ''} />`;
+    });
+
+    const pts = [];
+    const vectors = [];
+    let netSum = 0;
+
+    roles.forEach((r, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      const val = Number(scores[r.id] || 0);
+      netSum += val;
+      const x1 = cx + Math.cos(a) * rOf(-5), y1 = cy + Math.sin(a) * rOf(-5);
+      const x2 = cx + Math.cos(a) * rOf(5), y2 = cy + Math.sin(a) * rOf(5);
+      html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(255,255,255,0.07)" stroke-width="1" />`;
+
+      const zx = cx + Math.cos(a) * rOf(0), zy = cy + Math.sin(a) * rOf(0);
+      const vx = cx + Math.cos(a) * rOf(val), vy = cy + Math.sin(a) * rOf(val);
+      pts.push({ x: vx, y: vy });
+      vectors.push({ role: r, a, val, zx, zy, vx, vy });
+    });
+
+    const fluidD = smoothClosedPath(pts, 0.46);
+    const fillUrl = netSum >= 0 ? 'url(#fluidPos)' : 'url(#fluidNeg)';
+    const strokeCol = netSum >= 0 ? '#C8DCE6' : '#E5957E';
+    html += `<path d="${fluidD}" fill="${fillUrl}" stroke="${strokeCol}" stroke-width="2" filter="url(#softGlow)" />`;
+
+    vectors.forEach(v => {
+      if (v.val !== 0) {
+        const vCol = v.val > 0 ? 'rgba(242,242,242,0.7)' : 'rgba(224,122,95,0.75)';
+        html += `<line x1="${v.zx.toFixed(1)}" y1="${v.zy.toFixed(1)}" x2="${v.vx.toFixed(1)}" y2="${v.vy.toFixed(1)}" stroke="${vCol}" stroke-width="2" stroke-linecap="round" />`;
+      }
+      const nodeCol = v.val > 0 ? '#F2F2F2' : v.val < 0 ? '#E07A5F' : '#8E8E93';
+      html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="${interactive ? 6 : 4}" fill="${nodeCol}" stroke="#111" stroke-width="1.5" />`;
+      if (interactive) {
+        html += `<circle cx="${v.vx.toFixed(1)}" cy="${v.vy.toFixed(1)}" r="18" fill="transparent" data-axis-id="${v.role.id}" data-angle="${v.a}" style="cursor:grab;" />`;
+      }
+
+      const lx = cx + Math.cos(v.a) * 156;
+      const ly = cy + Math.sin(v.a) * 156;
+      const valTag = v.val > 0 ? `+${v.val}` : `${v.val}`;
+      const g = ROLE_GUIDE[v.role.id];
+      const shortAttr = g ? g.attr.replace(/的/g, '') : '';
+      html += `<text x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}" fill="${v.role.color}" font-family="sans-serif" font-size="11.5" font-weight="600" text-anchor="middle" ${!interactive ? `style="cursor:pointer" onclick="filterByRole('${v.role.id}')"` : ''}>${escHtml(v.role.name)} <tspan fill="${nodeCol}" font-family="monospace" font-size="10">${valTag}</tspan></text>`;
+      if (shortAttr) {
+        html += `<text x="${lx.toFixed(1)}" y="${(ly + 11).toFixed(1)}" fill="#777" font-family="sans-serif" font-size="8.5" text-anchor="middle">${escHtml(shortAttr)}</text>`;
+      }
+    });
+
+    const netDisp = Number(netSum.toFixed(1));
+    html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#E63946" opacity="0.85" />`;
+    html += `<text x="${cx}" y="${cy + 16}" fill="#8E8E93" font-family="monospace" font-size="10" text-anchor="middle">${netDisp > 0 ? '+' : ''}${netDisp}</text>`;
+    svgEl.innerHTML = html;
+  }
+
+  function renderRadar(taps) {
+    const roles = getRoles();
+    const svg = document.getElementById('radarSvg');
+    const bOcta = document.getElementById('btnModeOcta');
+    const bTaps = document.getElementById('btnModeTaps');
+    const cap = document.getElementById('radarCaption');
+    if (bOcta && bTaps) {
+      bOcta.classList.toggle('btn-primary', radarMode === 'octa');
+      bTaps.classList.toggle('btn-primary', radarMode === 'taps');
+    }
+
+    if (radarMode === 'octa') {
+      const octas = getOctas();
+      let scores = {};
+      if (selectedChartDate) {
+        const found = octas.find(o => o.data.dateStr === selectedChartDate);
+        if (found) {
+          scores = found.data.scores || {};
+          if (cap) cap.textContent = `${selectedChartDate} 總結圖式（外白 +5 / 基準 0 / 內黑 -5）`;
+        } else {
+          if (cap) cap.textContent = `${selectedChartDate} 當日未封存圖式（顯示為 0）`;
+        }
+      } else {
+        if (octas.length > 0) {
+          roles.forEach(r => {
+            const avg = octas.reduce((s, o) => s + Number(o.data.scores?.[r.id] || 0), 0) / octas.length;
+            scores[r.id] = Math.round(avg * 10) / 10;
+          });
+          if (cap) cap.textContent = `近 ${octas.length} 次八維均值（外白 +5 / 基準 0 / 內黑 -5）`;
+        } else {
+          if (cap) cap.textContent = '尚無八維總結（可至「鏡面」頁拉動封存）';
+        }
+      }
+      drawBipolarOctagon(svg, roles, scores, false);
+      return;
+    }
+
+    if (cap) cap.textContent = selectedChartDate ? `${selectedChartDate} 日間打點引力分布` : '累計日間打點引力分布';
+    const cx = 190, cy = 190, maxR = 118;
+    if (roles.length < 3) {
+      svg.innerHTML = `<text x="190" y="190" fill="#8E8E93" font-size="12" text-anchor="middle">至少需 3 個向度</text>`;
+      return;
+    }
+    const counts = {};
+    roles.forEach(r => counts[r.id] = 0);
+    taps.forEach(it => { if (counts[it.data.roleId] !== undefined) counts[it.data.roleId] += Number(it.data.intensity); });
+    const maxScore = Math.max(5, ...Object.values(counts));
+
+    let html = `<defs><radialGradient id="tapFluid" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="rgba(234,230,139,0.08)" /><stop offset="100%" stop-color="rgba(234,230,139,0.34)" /></radialGradient></defs>`;
+    [0.33, 0.66, 1].forEach(f => {
+      html += `<circle cx="${cx}" cy="${cy}" r="${maxR * f}" fill="none" stroke="rgba(255,255,255,0.06)" />`;
+    });
+    const pts = [];
+    roles.forEach((r, idx) => {
+      const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / roles.length;
+      html += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(ang) * maxR).toFixed(1)}" y2="${(cy + Math.sin(ang) * maxR).toFixed(1)}" stroke="rgba(255,255,255,0.07)" />`;
+      const ratio = Math.max(0.12, counts[r.id] / maxScore);
+      pts.push({ x: cx + Math.cos(ang) * (maxR * ratio), y: cy + Math.sin(ang) * (maxR * ratio) });
+      const lx = cx + Math.cos(ang) * (maxR + 30);
+      const ly = cy + Math.sin(ang) * (maxR + 30);
+      const g = ROLE_GUIDE[r.id];
+      const shortAttr = g ? g.attr.replace(/的/g, '') : '';
+      html += `<text x="${lx.toFixed(1)}" y="${(ly).toFixed(1)}" fill="${r.color}" font-size="11.5" font-weight="600" text-anchor="middle" style="cursor:pointer" onclick="filterByRole('${r.id}')">${escHtml(r.name)}</text>`;
+      if (shortAttr) {
+        html += `<text x="${lx.toFixed(1)}" y="${(ly + 12).toFixed(1)}" fill="#777" font-size="8.5" text-anchor="middle">${escHtml(shortAttr)}</text>`;
+      }
+    });
+    html += `<path d="${smoothClosedPath(pts, 0.46)}" fill="url(#tapFluid)" stroke="#EAE68B" stroke-width="2" />`;
+    html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#E63946" />`;
+    svg.innerHTML = html;
+  }
+
+  // === INTERACTIVE OCTAGON IN VIEW 3 ===
+  let dragAxis = null; // { roleId, angle }
+  function initOctaEditor() {
+    const svg = document.getElementById('octaEditSvg');
+    if (!svg || svg.dataset.bound) return;
+    svg.dataset.bound = '1';
+
+    const updateFromPointer = e => {
+      if (!dragAxis) return;
+      const rect = svg.getBoundingClientRect();
+      const sx = ((e.clientX - rect.left) / rect.width) * 380;
+      const sy = ((e.clientY - rect.top) / rect.height) * 380;
+      const proj = (sx - 190) * Math.cos(dragAxis.angle) + (sy - 190) * Math.sin(dragAxis.angle);
+      const val = Math.max(-5, Math.min(5, Math.round((proj - 76) / 10.4)));
+      if (draftOcta[dragAxis.roleId] !== val) {
+        draftOcta[dragAxis.roleId] = val;
+        if (navigator.vibrate) try { navigator.vibrate(6); } catch(_){}
+        renderOctaEditor();
+      }
+      const oh = document.getElementById('octaRoleHint');
+      if (oh) {
+        const rObj = getRoles().find(r => r.id === dragAxis.roleId);
+        const g = ROLE_GUIDE[dragAxis.roleId];
+        oh.textContent = g
+          ? `${rObj.name} [${val > 0 ? '+' : ''}${val}]｜${g.attr} — ${g.focus}`
+          : `${rObj ? rObj.name : ''} [${val > 0 ? '+' : ''}${val}]`;
+      }
+    };
+
+    svg.addEventListener('pointerdown', e => {
+      const target = e.target;
+      const rid = target.getAttribute && target.getAttribute('data-axis-id');
+      if (!rid) return;
+      e.preventDefault();
+      dragAxis = { roleId: rid, angle: parseFloat(target.getAttribute('data-angle')) };
+      svg.setPointerCapture(e.pointerId);
+      updateFromPointer(e);
+    });
+    svg.addEventListener('pointermove', updateFromPointer);
+    const stopDrag = () => { dragAxis = null; };
+    svg.addEventListener('pointerup', stopDrag);
+    svg.addEventListener('pointercancel', stopDrag);
+  }
+
+  function renderOctaEditor() {
+    const svg = document.getElementById('octaEditSvg');
+    if (!svg) return;
+    const roles = getRoles();
+    drawBipolarOctagon(svg, roles, draftOcta, true);
+    const net = roles.reduce((s, r) => s + Number(draftOcta[r.id] || 0), 0);
+    const lbl = document.getElementById('octaNetLabel');
+    if (lbl) lbl.textContent = `NET: ${net > 0 ? '+' : ''}${net}`;
+  }
+
+  window.resetOctagon = function() {
+    draftOcta = {};
+    renderOctaEditor();
+  };
+
+  window.saveOctagon = function() {
+    const today = localDateStr(Date.now());
+    const roles = getRoles();
+    const scores = {};
+    roles.forEach(r => { scores[r.id] = Number(draftOcta[r.id] || 0); });
+    const existing = getOctas().find(o => o.data.dateStr === today);
+    const id = existing ? existing.id : uid('octa');
+    upsertItem(id, 'octa', { userId: activeUserId, dateStr: today, scores });
+    showToast('今日八角形已封存');
+  };
+
+  function renderMetrics(candles, allTaps) {
+    const box = document.getElementById('metricsBox');
+    const reviews = getReviews();
+    const recovered = candles.filter(c => c.low < c.open && c.close > c.low).length;
+    if (chartStream === 'pure') {
+      const wAll = allTaps.filter(it => it.data.polarity === 'white').length;
+      const bAll = allTaps.length - wAll;
+      const netAll = wAll - bAll;
+      const avgCount = candles.length ? (allTaps.length / candles.length).toFixed(1) : '0.0';
+      box.innerHTML = `
+        <div>數據流：<strong>純打點 (+1/-1)</strong></div>
+        <div>記錄天數：<strong>${candles.length} 天</strong></div>
+        <div>總打點數：<strong>${allTaps.length} 次</strong>（${wAll} 白 / ${bAll} 黑）</div>
+        <div>累計淨值：<strong>${netAll > 0 ? '+' : ''}${netAll}</strong></div>
+        <div>日均打點：<strong>${avgCount} 次/天</strong></div>
+        <div>下影線收復：<strong>${recovered} 天</strong></div>
+      `;
+    } else {
+      const avgRange = candles.length
+        ? (candles.reduce((s, c) => s + (c.high - c.low), 0) / candles.length).toFixed(1)
+        : '0.0';
+      box.innerHTML = `
+        <div>數據流：<strong>量尺消磁 (振幅)</strong></div>
+        <div>記錄天數：<strong>${candles.length} 天</strong></div>
+        <div>總打點量：<strong>${allTaps.length} 次</strong></div>
+        <div>日均振幅：<strong>${avgRange}</strong></div>
+        <div>下影線收復：<strong>${recovered} 天</strong></div>
+        <div>已封存復盤：<strong>${reviews.length} 筆</strong></div>
+      `;
+    }
+  }
+
+  // === MODULE 3: ? NEUTRAL TEAR & AI MIRROR ===
+  function prepareMirrorView() {
+    const today = localDateStr(Date.now());
+    initOctaEditor();
+    const todayOcta = getOctas().find(o => o.data.dateStr === today);
+    draftOcta = todayOcta ? { ...(todayOcta.data.scores || {}) } : {};
+    renderOctaEditor();
+    document.getElementById('mirrorTargetDate').textContent = today;
+    const todayBlack = getTaps().filter(it => localDateStr(it.data.ts) === today && it.data.polarity === 'black');
+    if (todayBlack.length > 0) {
+      const deepest = todayBlack.reduce((a, b) => (b.data.intensity > a.data.intensity ? b : a));
+      const role = getRoles().find(r => r.id === deepest.data.roleId);
+      document.getElementById('troughAnchorText').textContent =
+        `今日最大波谷：${localTimeStr(deepest.data.ts)} · 振幅 ${Number(deepest.data.intensity).toFixed(1)} (${role ? role.name : '未歸類'})${deepest.data.note ? ' · ' + deepest.data.note : ''}`;
+    } else {
+      document.getElementById('troughAnchorText').textContent = '今日尚無黑點波谷，可直接書寫任何在意的事態。';
+    }
+    renderReviews();
+  }
+
+  window.toggleTear = function() {
+    const dramaVal = document.getElementById('mirrorDrama').value.trim();
+    const box = document.getElementById('dramaBox');
+    const btn = document.getElementById('btnTear');
+    isTorn = !isTorn;
+
+    if (isTorn) {
+      box.classList.add('torn');
+      box.innerHTML = `
+        <div class="q-mark">?</div>
+        <div class="mono-label" style="margin-top:8px; color:var(--accent-yellow);">尚未定義 · 凍結臆測</div>
+        <div class="muted" style="margin-top:4px; font-size:11px;">已撕除：${escHtml(dramaVal || '主觀腦補')}</div>
+      `;
+      box.dataset.savedDrama = dramaVal;
+      btn.textContent = '還原編輯';
+    } else {
+      const prev = box.dataset.savedDrama || '';
+      box.classList.remove('torn');
+      box.innerHTML = `
+        <span class="mono-label">大腦劇本（自動腦補的詮釋）</span>
+        <textarea class="textarea-box" id="mirrorDrama" rows="3" style="margin-top:8px;" placeholder="例如：他覺得我表現很差、準備淘汰我。">${escHtml(prev)}</textarea>
+      `;
+      btn.textContent = '一刀撕裂 ➔ ?';
+    }
+  };
+
+  window.runAiMirror = async function() {
+    const raw = document.getElementById('mirrorRawInput').value.trim();
+    if (!raw) { showToast('請先輸入事件簡述'); return; }
+
+    let secrets = {};
+    try { secrets = JSON.parse(localStorage.getItem(LS_SECRETS) || '{}'); } catch(_){}
+    if (!secrets.apiKey) {
+      showToast('請先至「設定」填入本機 API Key');
+      switchTab('settings');
+      return;
+    }
+
+    const btn = document.getElementById('btnAiDissect');
+    btn.disabled = true; btn.textContent = '解剖中...';
+
+    const sysPrompt = `你是「焫塔爐」的冷靜鏡面。嚴守【四不毀】：沒有神仙（不說教）、沒有浮記（不寫長文）、沒有協商（不討好）、沒有治療（不安慰、不用心理諮商詞彙）。
+請將使用者的煩惱拆解為以下 JSON 格式（純 JSON，不要 markdown 標記）：
+{
+  "fact": "攝影機拍得到的純物理事實（25字內，不含任何動機猜測）",
+  "drama": "使用者大腦自動補上的未證實劇本（25字內）",
+  "spacetime": "一句話點破時空錯位或自我消耗點（35字內，冷峻客觀）",
+  "note": "盤後核實短句（25字內，事實為主，其餘保留為 ?）"
+}`;
+
+    try {
+      let textOut = '';
+      if (secrets.provider === 'openai') {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secrets.apiKey },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [{ role: 'system', content: sysPrompt }, { role: 'user', content: raw }],
+            temperature: 0.3
+          })
+        });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error?.message || 'OpenAI Error');
+        textOut = j.choices[0].message.content;
+      } else {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(secrets.apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: raw }] }],
+            generationConfig: { temperature: 0.3 }
+          })
+        });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error?.message || 'Gemini Error');
+        textOut = j.candidates[0].content.parts[0].text;
+      }
+
+      const cleaned = textOut.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+
+      document.getElementById('mirrorFact').value = parsed.fact || '';
+      if (isTorn) toggleTear();
+      document.getElementById('mirrorDrama').value = parsed.drama || '';
+      toggleTear(); // 自動撕裂化為 ?
+      document.getElementById('mirrorNote').value = parsed.note || '';
+
+      const outEl = document.getElementById('aiMirrorBox');
+      outEl.style.display = 'block';
+      outEl.textContent = `【鏡面時空照映】\n${parsed.spacetime}\n\n物理事實：${parsed.fact}\n詮釋狀態：?（已凍結）`;
+      showToast('鏡面解剖完成');
+    } catch (err) {
+      showToast('AI 呼叫失敗：' + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = 'AI 鏡面解剖';
+    }
+  };
+
+  window.saveReview = function() {
+    const fact = document.getElementById('mirrorFact').value.trim();
+    const note = document.getElementById('mirrorNote').value.trim();
+    const dramaBox = document.getElementById('dramaBox');
+    const drama = isTorn ? (dramaBox.dataset.savedDrama || '') : (document.getElementById('mirrorDrama')?.value.trim() || '');
+    const aiText = document.getElementById('aiMirrorBox').textContent || '';
+
+    if (!fact && !note) { showToast('請至少填寫物理事實或盤後筆記'); return; }
+
+    upsertItem(uid('rev'), 'review', {
+      dateStr: localDateStr(Date.now()),
+      userId: activeUserId,
+      fact, drama, torn: isTorn, aiAnalysis: aiText, note
+    });
+
+    document.getElementById('mirrorRawInput').value = '';
+    document.getElementById('mirrorFact').value = '';
+    document.getElementById('mirrorNote').value = '';
+    document.getElementById('aiMirrorBox').style.display = 'none';
+    if (isTorn) toggleTear();
+    if (document.getElementById('mirrorDrama')) document.getElementById('mirrorDrama').value = '';
+    showToast('復盤已封存並排入同步');
+  };
+
+  function renderReviews() {
+    const list = getReviews().slice(0, 10);
+    const el = document.getElementById('reviewHistoryList');
+    if (list.length === 0) {
+      el.innerHTML = '<div class="muted">尚無復盤記錄。</div>';
+      return;
+    }
+    el.innerHTML = list.map(it => {
+      const d = it.data;
+      return `
+        <div class="tap-item" style="flex-direction:column; align-items:flex-start; gap:4px;">
+          <div class="row-between" style="width:100%;">
+            <span class="mono-label">${d.dateStr} ${d.torn ? '· [ ? 已凍結 ]' : ''}</span>
+            <button class="btn btn-sm" style="border:none; color:var(--text-muted);" onclick="softDeleteTap('${it.id}')">✕</button>
+          </div>
+          <div><strong>事實：</strong>${escHtml(d.fact || '—')}</div>
+          ${d.note ? `<div style="color:var(--accent-yellow);"><strong>收斂：</strong>${escHtml(d.note)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  // === USER PROFILES MANAGEMENT ===
+  function renderUsersUI() {
+    const users = getUsers();
+    const optHtml = users.map(u => `<option value="${u.id}" ${u.id === activeUserId ? 'selected' : ''}>● ${escHtml(u.name)}</option>`).join('');
+    ['userSelectMob', 'userSelectDesk'].forEach(id => {
+      const sel = document.getElementById(id);
+      if (sel) sel.innerHTML = optHtml;
+    });
+
+    const mgr = document.getElementById('usersManager');
+    if (mgr) {
+      mgr.innerHTML = users.map(u => `
+        <div class="role-chip ${u.id === activeUserId ? 'selected' : ''}" onclick="switchUser('${u.id}')">
+          <span class="dot" style="background:${u.color}"></span>
+          <span>${escHtml(u.name)}${u.tag ? ' · ' + escHtml(u.tag) : ''}</span>
+          ${users.length > 1 ? `<span style="margin-left:6px; opacity:.6; cursor:pointer;" onclick="event.stopPropagation(); removeUser('${u.id}')">✕</span>` : ''}
+        </div>
+      `).join('');
+    }
+  }
+
+  window.switchUser = function(id) {
+    activeUserId = id;
+    localStorage.setItem(LS_ACTIVE_USER, id);
+    selectedChartDate = null;
+    renderAll();
+    const u = getUsers().find(x => x.id === id);
+    showToast(`已切換為：${u ? u.name : id}`);
+  };
+
+  window.addUser = function() {
+    const name = document.getElementById('newUserName').value.trim();
+    const tag = document.getElementById('newUserTag').value.trim();
+    if (!name) { showToast('請輸入使用者代號'); return; }
+    const palette = ['#A5C4D4', '#EAE68B', '#E07A5F', '#9CC5A1', '#B8A9C9', '#F4A261'];
+    const users = getUsers();
+    const newUser = {
+      id: uid('u'), name, tag,
+      color: palette[users.length % palette.length]
+    };
+    upsertItem('cfg_users', 'config', { users: [...users, newUser] });
+    activeUserId = newUser.id;
+    localStorage.setItem(LS_ACTIVE_USER, activeUserId);
+    document.getElementById('newUserName').value = '';
+    document.getElementById('newUserTag').value = '';
+    renderAll();
+    showToast(`已登記並切換至：${name}`);
+  };
+
+  window.removeUser = function(id) {
+    const users = getUsers();
+    if (users.length <= 1) return;
+    if (!confirm('確定移除此使用者？（其歷史資料將保留於雲端但不再顯示）')) return;
+    const nextUsers = users.filter(u => u.id !== id);
+    if (activeUserId === id) {
+      activeUserId = nextUsers[0].id;
+      localStorage.setItem(LS_ACTIVE_USER, activeUserId);
+    }
+    upsertItem('cfg_users', 'config', { users: nextUsers });
+  };
+  // === MODULE 4: SETTINGS, ROLES & DEMO TOOLS ===
+  function renderSettings() {
+    document.getElementById('cfgCloudUrl').value = getCloudUrl();
+    try {
+      const sec = JSON.parse(localStorage.getItem(LS_SECRETS) || '{}');
+      document.getElementById('cfgAiProvider').value = sec.provider || 'gemini';
+      document.getElementById('cfgAiKey').value = sec.apiKey || '';
+    } catch(_){}
+
+    const roles = getRoles();
+    document.getElementById('rolesManager').innerHTML = roles.map(r => `
+      <div class="role-chip selected">
+        <span class="dot" style="background:${r.color}"></span>
+        <span>${escHtml(r.name)}</span>
+        ${roles.length > 3 ? `<span style="margin-left:4px; opacity:.6; cursor:pointer;" onclick="removeRole('${r.id}')">✕</span>` : ''}
+      </div>
+    `).join('');
+  }
+
+  window.saveCloudUrl = function() {
+    const val = document.getElementById('cfgCloudUrl').value.trim();
+    localStorage.setItem(LS_CLOUD_URL, val || DEFAULT_CLOUD_URL);
+    showToast('已更新雲端網址');
+    syncNow(true);
+  };
+  window.saveAiConfig = function() {
+    const provider = document.getElementById('cfgAiProvider').value;
+    const apiKey = document.getElementById('cfgAiKey').value.trim();
+    localStorage.setItem(LS_SECRETS, JSON.stringify({ provider, apiKey }));
+    showToast('已儲存本機 API Key（不上傳雲端）');
+  };
+  window.addRole = function() {
+    const name = document.getElementById('newRoleName').value.trim();
+    if (!name) return;
+    const palette = ['#A5C4D4', '#EAE68B', '#E07A5F', '#9CC5A1', '#B8A9C9', '#F4A261'];
+    const roles = [...getRoles(), { id: uid('r'), name, color: palette[getRoles().length % palette.length] }];
+    upsertItem('cfg_roles', 'config', { roles });
+    document.getElementById('newRoleName').value = '';
+    showToast('已新增角色');
+  };
+  window.removeRole = function(id) {
+    const roles = getRoles().filter(r => r.id !== id);
+    upsertItem('cfg_roles', 'config', { roles });
+  };
+  window.resetDefaultRoles = function() {
+    upsertItem('cfg_roles', 'config', { roles: DEFAULT_ROLES });
+    showToast('已恢復八大向度並同步雲端');
+  };
+
+  window.seedDemoData = function() {
+    const roles = getRoles();
+    const now = Date.now();
+    for (let d = 13; d >= 0; d--) {
+      const dayBase = now - d * 86400000;
+      const count = 2 + Math.floor(Math.random() * 5);
+      for (let k = 0; k < count; k++) {
+        const ts = dayBase - Math.floor(Math.random() * 36000000);
+        const pol = Math.random() > 0.48 ? 'white' : 'black';
+        const inten = Number((1 + Math.random() * 6).toFixed(1));
+        const rid = roles[Math.floor(Math.random() * roles.length)].id;
+        const demoHold = uid('demo');
+        itemsMap[demoHold] = {
+          id: demoHold, kind: 'tap', updatedAt: now, deleted: false, dirty: true,
+          data: { userId: activeUserId, mode: 'hold', ts, polarity: pol, intensity: inten, roleId: rid, note: 'demo' }
+        };
+        const demoPure = uid('demo');
+        itemsMap[demoPure] = {
+          id: demoPure, kind: 'tap', updatedAt: now, deleted: false, dirty: true,
+          data: { userId: activeUserId, mode: 'pure', ts: ts + 1000, polarity: pol, intensity: 1, roleId: rid, note: 'demo' }
+        };
+      }
+    }
+    saveLocal(); renderAll(); scheduleSync();
+    showToast('已生成 14 天雙軌模擬盤面');
+    switchTab('chart');
+  };
+
+  window.exportJson = function() {
+    const blob = new Blob([JSON.stringify(itemsMap, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `star-new-backup-${localDateStr(Date.now())}.json`;
+    a.click();
+  };
+  window.importJson = function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const imported = JSON.parse(ev.target.result);
+        let hasSimu = false;
+        Object.values(imported).forEach(it => {
+          if (it && it.id) {
+            if (it.data && it.data.userId === 'u_simu') hasSimu = true;
+            const cur = itemsMap[it.id];
+            if (!cur || it.updatedAt > cur.updatedAt) {
+              itemsMap[it.id] = { ...it, dirty: true };
+            }
+          }
+        });
+        if (hasSimu) {
+          const users = getUsers();
+          if (!users.some(u => u.id === 'u_simu')) {
+            itemsMap['cfg_users'] = {
+              id: 'cfg_users', kind: 'config', updatedAt: Date.now(), deleted: false, dirty: true,
+              data: { users: [...users, { id: 'u_simu', name: 'Simu', tag: '上月模擬全套', color: '#B8A9C9' }] }
+            };
+          }
+          activeUserId = 'u_simu';
+          localStorage.setItem(LS_ACTIVE_USER, activeUserId);
+        }
+        saveLocal(); renderAll(); scheduleSync();
+        showToast(hasSimu ? '已匯入 Simu 歷史並自動切換' : '匯入成功，已排入雲端同步');
+      } catch (err) { showToast('JSON 格式錯誤'); }
+    };
+    reader.readAsText(file);
+  };
+  window.clearAllData = function() {
+    if (!confirm('確定要清空目前使用者的所有記錄？（將以軟刪除同步至各裝置）')) return;
+    const t = Date.now();
+    Object.values(itemsMap).forEach(it => {
+      if (it.kind !== 'config' && !it.deleted && ((it.data && it.data.userId) || 'u_default') === activeUserId) {
+        it.deleted = true; it.updatedAt = t; it.dirty = true;
+      }
+    });
+    saveLocal(); renderAll(); scheduleSync();
+    showToast('已軟刪除清空');
+  };
+
+  // === MODALS: GUIDE & TAP EDIT ===
+  window.openGuideModal = function() {
+    const roles = getRoles();
+    const body = document.getElementById('guideModalBody');
+    body.innerHTML = roles.map(r => {
+      const g = ROLE_GUIDE[r.id];
+      return `
+        <div class="guide-row">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+            <span class="dot" style="width:10px; height:10px; border-radius:50%; background:${r.color}; display:inline-block;"></span>
+            <strong>${escHtml(r.name)}</strong>
+            ${g ? `<span class="mono-label" style="color:var(--accent-blue);">${g.attr}</span>` : ''}
+          </div>
+          <div class="muted">${g ? g.focus : '使用者自訂觀照向度。'}</div>
+        </div>
+      `;
+    }).join('') + `
+      <div class="guide-row" style="margin-top:6px; border-top:1px dashed var(--border-strong); padding-top:12px;">
+        <div class="mono-label" style="color:var(--accent-yellow); margin-bottom:4px;">鏡面復盤三態觀察備忘</div>
+        <div class="muted">事實（當下成立之物理事態）· 歷程（過去類似盲點與進退）· 預期（期望成果，於鏡面中暫凍結為 ?）。</div>
+      </div>
+    `;
+    document.getElementById('guideModal').classList.add('open');
+  };
+  window.closeGuideModal = function() {
+    document.getElementById('guideModal').classList.remove('open');
+  };
+
+  function renderTapEditRoles() {
+    const roles = getRoles();
+    document.getElementById('tapEditRoles').innerHTML =
+      `<div class="role-chip ${!editingTapRoleId ? 'selected' : ''}" onclick="setEditTapRole('')"><span>未歸類</span></div>` +
+      roles.map(r => `
+        <div class="role-chip ${editingTapRoleId === r.id ? 'selected' : ''}" onclick="setEditTapRole('${r.id}')">
+          <span class="dot" style="background:${r.color}"></span>
+          <span>${escHtml(r.name)}</span>
+        </div>
+      `).join('');
+  }
+  window.setEditTapRole = function(rid) {
+    editingTapRoleId = rid;
+    renderTapEditRoles();
+  };
+  window.openTapEditModal = function(id) {
+    const it = itemsMap[id];
+    if (!it) return;
+    editingTapId = id;
+    editingTapRoleId = it.data.roleId || '';
+    document.getElementById('tapEditTitle').textContent =
+      `${localTimeStr(it.data.ts)} · ${it.data.polarity === 'black' ? '黑' : '白'} · 振幅 ${Number(it.data.intensity).toFixed(1)}`;
+    document.getElementById('tapEditNote').value = it.data.note || '';
+    renderTapEditRoles();
+    document.getElementById('tapEditModal').classList.add('open');
+  };
+  window.closeTapEditModal = function() {
+    editingTapId = null;
+    document.getElementById('tapEditModal').classList.remove('open');
+  };
+  window.saveTapEdit = function() {
+    const it = itemsMap[editingTapId];
+    if (!it) return;
+    const note = document.getElementById('tapEditNote').value.trim();
+    upsertItem(it.id, it.kind, { ...it.data, roleId: editingTapRoleId, note });
+    closeTapEditModal();
+    showToast('已更新記錄');
+  };
+  window.deleteEditingTap = function() {
+    if (editingTapId) softDeleteTap(editingTapId);
+    closeTapEditModal();
+  };
+
+  // === INIT ===
+  function renderAll() {
+    renderUsersUI();
+    renderTapView();
+    renderSettings();
+    if (document.getElementById('view-chart').classList.contains('active')) renderChartView();
+    if (document.getElementById('view-mirror').classList.contains('active')) prepareMirrorView();
+  }
+
+  loadLocal();
+  setInputMode(inputMode);
+  bindOrb('btnBlack', 'black');
+  bindOrb('btnWhite', 'white');
+  renderAll();
+  resizeCanvas();
+
+  // Sync triggers: Load, Focus, Online, 15s interval
+  syncNow(false);
+  window.addEventListener('focus', () => syncNow(false));
+  window.addEventListener('online', () => syncNow(false));
+  setInterval(() => syncNow(false), 15000);
+})();
+</script>
+</body>
+</html>
