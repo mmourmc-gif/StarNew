@@ -194,6 +194,19 @@
     font-family: var(--mono); font-size: 12px; color: var(--text-muted);
     text-align: center; min-height: 20px;
   }
+  .intraday-mini {
+    position: relative; z-index: 2;
+    width: 100%; max-width: 360px;
+    margin-top: 12px; padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(17, 17, 17, 0.72);
+    border: 1px solid var(--border);
+  }
+  .intraday-mini-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono); font-size: 10px; color: var(--text-muted);
+    margin-bottom: 4px;
+  }
 
   /* Concentric Role Compass Pills */
   .role-ring {
@@ -533,8 +546,9 @@
       <div class="reactor-stage" id="reactorStage">
         <canvas id="rippleCanvas"></canvas>
         <div class="mode-tabs">
-          <button class="mode-tab active" id="tabModeA" onclick="setHoldMode('A')">A型 · 向內逼近</button>
-          <button class="mode-tab" id="tabModeB" onclick="setHoldMode('B')">B型 · 等高線向外</button>
+          <button class="mode-tab active" id="tabModePure" onclick="setInputMode('pure')">純打點</button>
+          <button class="mode-tab" id="tabModeA" onclick="setInputMode('A')">A型 · 逼近</button>
+          <button class="mode-tab" id="tabModeB" onclick="setInputMode('B')">B型 · 等高線</button>
         </div>
         <div class="polarity-row">
           <div class="orb-btn orb-black" id="btnBlack">
@@ -546,7 +560,14 @@
             <span class="orb-sub">自洽 / 回穩</span>
           </div>
         </div>
-        <div class="hold-hint" id="holdHint">輕點 (0.3s) 記錄 · 長按不放 進入半衰期擴散</div>
+        <div class="hold-hint" id="holdHint">輕點即時記點（白 +1 / 黑 -1）· 無程度判斷負擔</div>
+        <div class="intraday-mini" id="pureMiniWrap">
+          <div class="intraday-mini-head">
+            <span>TODAY STEP TICKER // 今日分時脈動</span>
+            <span id="pureMiniCount">0 白 · 0 黑</span>
+          </div>
+          <svg id="pureMiniSvg" viewBox="0 0 320 58" style="width:100%; height:58px; display:block;"></svg>
+        </div>
         <div class="role-ring" id="tapRoleRing"></div>
         <div class="role-hint-line" id="tapRoleHint"></div>
         <button class="btn btn-sm" style="margin-top:8px; position:relative; z-index:2; opacity:0.8;" onclick="openGuideModal()">? 八維向度附註</button>
@@ -571,6 +592,13 @@
           </div>
           <span class="mono-label" id="chartFilterLabel">全部角色</span>
         </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div class="mode-tabs" style="margin-bottom:0;">
+            <button class="mode-tab active" id="tabChartPure" onclick="setChartStream('pure')">純打點數據流 (+1/-1)</button>
+            <button class="mode-tab" id="tabChartHold" onclick="setChartStream('hold')">量尺消磁數據流 (振幅)</button>
+          </div>
+          <span class="mono-label" id="chartStreamBadge">PURE TAP</span>
+        </div>
         <div class="filter-bar" id="chartRoleFilter"></div>
         <div class="chart-legend">
           <span>■ 白柱: 自洽收斂</span>
@@ -583,6 +611,7 @@
           <svg id="klineSvg" viewBox="0 0 680 280" style="width:100%; min-width:520px; height:auto; display:block;"></svg>
         </div>
         <div class="muted" style="margin-top:8px;" id="selectedDaySummary">點擊任一日 K 棒，下方羅盤將高亮該日受力分布。</div>
+        <div id="chartDayIntraday" style="margin-top:10px;"></div>
       </div>
 
       <div class="grid-2">
@@ -872,6 +901,7 @@
   let selectedChartDate = null;
   let isTorn = false;
   let radarMode = 'octa'; // 'octa' | 'taps'
+  let chartStream = localStorage.getItem('snp_chart_stream_v1') || 'pure';
   let draftOcta = {};
   let isSyncing = false;
   let syncTimer = null;
@@ -953,9 +983,17 @@
     }
     return list;
   }
-  function getTaps() {
+  function getTapStream(it) {
+    return (it && it.data && it.data.mode === 'pure') ? 'pure' : 'hold';
+  }
+  function getTaps(stream) {
     return Object.values(itemsMap)
-      .filter(it => it.kind === 'tap' && !it.deleted && it.data && (it.data.userId || 'u_default') === activeUserId)
+      .filter(it => {
+        if (it.kind !== 'tap' || it.deleted || !it.data) return false;
+        if ((it.data.userId || 'u_default') !== activeUserId) return false;
+        if (stream && getTapStream(it) !== stream) return false;
+        return true;
+      })
       .sort((a, b) => a.data.ts - b.data.ts);
   }
   function getReviews() {
@@ -1094,18 +1132,34 @@
   let holdState = null;
   let flashes = [];
   let holdMode = localStorage.getItem('snp_hold_mode_v1') || 'A';
+  let inputMode = localStorage.getItem('snp_input_mode_v1') || 'pure';
   let lastTapIdForNote = null;
   let quickNoteTimer = null;
   let editingTapId = null;
   let editingTapRoleId = '';
 
-  window.setHoldMode = function(mode) {
-    holdMode = (mode === 'B') ? 'B' : 'A';
-    localStorage.setItem('snp_hold_mode_v1', holdMode);
+  window.setInputMode = function(mode) {
+    inputMode = (mode === 'A' || mode === 'B') ? mode : 'pure';
+    localStorage.setItem('snp_input_mode_v1', inputMode);
+    if (inputMode === 'A' || inputMode === 'B') {
+      holdMode = inputMode;
+      localStorage.setItem('snp_hold_mode_v1', holdMode);
+    }
+    const bP = document.getElementById('tabModePure');
     const bA = document.getElementById('tabModeA');
     const bB = document.getElementById('tabModeB');
-    if (bA) bA.classList.toggle('active', holdMode === 'A');
-    if (bB) bB.classList.toggle('active', holdMode === 'B');
+    if (bP) bP.classList.toggle('active', inputMode === 'pure');
+    if (bA) bA.classList.toggle('active', inputMode === 'A');
+    if (bB) bB.classList.toggle('active', inputMode === 'B');
+    const miniWrap = document.getElementById('pureMiniWrap');
+    if (miniWrap) miniWrap.style.display = inputMode === 'pure' ? 'block' : 'none';
+    const hint = document.getElementById('holdHint');
+    if (hint) {
+      hint.textContent = inputMode === 'pure'
+        ? '輕點即時記點（白 +1 / 黑 -1）· 無程度判斷負擔'
+        : '輕點 (0.2s) 記錄 · 長按不放 進入全螢幕消磁';
+    }
+    renderTapView();
   };
 
   function resizeCanvas() {
@@ -1138,7 +1192,7 @@
   }
 
   function buildRaceQueue(polarity) {
-    const allSame = getTaps().filter(it => it.data.polarity === polarity);
+    const allSame = getTaps('hold').filter(it => it.data.polarity === polarity);
     if (allSame.length === 0) return [];
 
     const today = localDateStr(Date.now());
@@ -1202,6 +1256,17 @@
     const cx = (btnRect.left - stageRect.left) + btnRect.width / 2;
     const cy = (btnRect.top - stageRect.top) + btnRect.height / 2;
 
+    if (inputMode === 'pure') {
+      holdState = {
+        polarity, cx, cy,
+        startX: e ? e.clientX : 0,
+        startY: e ? e.clientY : 0,
+        startTime: performance.now(),
+        pure: true
+      };
+      return;
+    }
+
     const ov = document.getElementById('holdOverlay');
     ov.className = 'hold-overlay theme-' + polarity;
 
@@ -1226,6 +1291,16 @@
     if (!holdState) return;
     const st = holdState;
     holdState = null;
+
+    if (st.pure) {
+      if (cancel) return;
+      flashes.push({ cx: st.cx, cy: st.cy, born: performance.now(), polarity: st.polarity });
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch(_){}
+      requestAnimationFrame(drawFlashFrame);
+      recordTap(st.polarity, 1, 'pure');
+      return;
+    }
+
     const ov = document.getElementById('holdOverlay');
     ov.classList.remove('active', 'theme-black', 'theme-white');
     fullCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
@@ -1245,11 +1320,11 @@
       requestAnimationFrame(drawFlashFrame);
     }
 
-    recordTap(st.polarity, intensity);
+    recordTap(st.polarity, intensity, 'hold');
   }
 
   function drawRippleFrame(now) {
-    if (!holdState) return;
+    if (!holdState || holdState.pure) return;
     const elapsedSec = (now - holdState.startTime) / 1000;
     const estAmp = calcAmpFromElapsed(elapsedSec);
 
@@ -1571,18 +1646,25 @@
     hideQuickNote();
   };
 
-  function recordTap(polarity, intensity) {
+  function recordTap(polarity, intensity, mode) {
+    const tapMode = mode === 'pure' ? 'pure' : 'hold';
     const tapId = uid('tap');
     upsertItem(tapId, 'tap', {
       ts: Date.now(),
       userId: activeUserId,
+      mode: tapMode,
       polarity,
       intensity,
       roleId: selectedRoleId || '',
       note: ''
     });
-    const label = polarity === 'black' ? '黑(廢熱)' : '白(自洽)';
-    showToast(`已記錄 ${label} · 振幅 ${intensity.toFixed(1)}`);
+    if (tapMode === 'pure') {
+      const label = polarity === 'black' ? '黑 (-1)' : '白 (+1)';
+      showToast(`已打點 ${label}`);
+    } else {
+      const label = polarity === 'black' ? '黑(廢熱)' : '白(自洽)';
+      showToast(`已記錄 ${label} · 振幅 ${intensity.toFixed(1)}`);
+    }
     showQuickNoteBar(tapId);
   }
 
@@ -1616,34 +1698,49 @@
         : (selR ? `${selR.name}｜自訂向度` : '未指定向度（可選，亦可稍後補標）');
     }
 
-    const todayTaps = getTaps().filter(it => localDateStr(it.data.ts) === today);
-    let net = 0;
+    const activeStream = inputMode === 'pure' ? 'pure' : 'hold';
+    const todayTaps = getTaps(activeStream).filter(it => localDateStr(it.data.ts) === today);
+    let net = 0, wCnt = 0, bCnt = 0;
     todayTaps.forEach(it => {
-      net += it.data.polarity === 'white' ? Number(it.data.intensity) : -Number(it.data.intensity);
+      const isW = it.data.polarity === 'white';
+      if (isW) wCnt++; else bCnt++;
+      const stepVal = activeStream === 'pure' ? 1 : Number(it.data.intensity);
+      net += isW ? stepVal : -stepVal;
     });
-    net = Number(net.toFixed(1));
+    net = activeStream === 'pure' ? Math.round(net) : Number(net.toFixed(1));
+    const thr = activeStream === 'pure' ? 2 : 4;
     document.getElementById('todayNetBadge').textContent = `NET: ${net > 0 ? '+' : ''}${net}`;
     document.getElementById('heroHeadline').textContent =
       todayTaps.length === 0 ? '器爐待命。' :
-      net < -4 ? '盤面震盪下探。' :
-      net > 4 ? '氣思穩健收斂。' : '盤勢拉鋸中。';
-    document.getElementById('heroSubline').textContent =
-      `${todayTaps.length} 次打點 · 輕點記錄，長按啟動全螢幕消磁`;
+      net < -thr ? '盤面震盪下探。' :
+      net > thr ? '氣思穩健收斂。' : '盤勢拉鋸中。';
+    document.getElementById('heroSubline').textContent = activeStream === 'pure'
+      ? `純打點 ${todayTaps.length} 次（${wCnt} 白 · ${bCnt} 黑）· 無程度負擔`
+      : `量尺消磁 ${todayTaps.length} 次 · 輕點記錄，長按啟動全螢幕消磁`;
+
+    if (activeStream === 'pure') {
+      const cntEl = document.getElementById('pureMiniCount');
+      if (cntEl) cntEl.textContent = `${wCnt} 白 · ${bCnt} 黑`;
+      renderStepTickerSvg(document.getElementById('pureMiniSvg'), todayTaps, 320, 58);
+    }
 
     const listEl = document.getElementById('todayTapList');
     if (todayTaps.length === 0) {
-      listEl.innerHTML = '<div class="muted">尚無打點記錄。</div>';
+      listEl.innerHTML = `<div class="muted">${activeStream === 'pure' ? '今日尚無純打點記錄。' : '今日尚無量尺消磁記錄。'}</div>`;
     } else {
       const roleMap = Object.fromEntries(roles.map(r => [r.id, r]));
       listEl.innerHTML = [...todayTaps].reverse().map(it => {
         const d = it.data;
         const r = roleMap[d.roleId] || { name: '未歸類', color: '#666' };
+        const valText = activeStream === 'pure'
+          ? (d.polarity === 'black' ? '黑 (-1)' : '白 (+1)')
+          : `${d.polarity === 'black' ? '黑' : '白'} · ${Number(d.intensity).toFixed(1)}`;
         return `
           <div class="tap-item" style="cursor:pointer;" onclick="openTapEditModal('${it.id}')">
             <div class="tap-badge" style="flex-wrap:wrap;">
               <span class="${d.polarity === 'black' ? 'pill-b' : 'pill-w'}"></span>
               <span>${localTimeStr(d.ts)}</span>
-              <span>${d.polarity === 'black' ? '黑' : '白'} · ${Number(d.intensity).toFixed(1)}</span>
+              <span>${valText}</span>
               <span class="role-chip" style="padding:2px 8px; font-size:11px; pointer-events:none;">
                 <span class="dot" style="background:${r.color}"></span>${escHtml(r.name)}
               </span>
@@ -1654,6 +1751,51 @@
         `;
       }).join('');
     }
+  }
+
+  function renderStepTickerSvg(svgEl, dayTaps, W, H) {
+    if (!svgEl) return;
+    if (!dayTaps || dayTaps.length === 0) {
+      const midY = (H / 2).toFixed(1);
+      svgEl.innerHTML = `<line x1="8" y1="${midY}" x2="${W - 8}" y2="${midY}" stroke="#2C2C2C" stroke-dasharray="3,3" />
+        <text x="${W / 2}" y="${H / 2 + 4}" fill="#666" font-family="monospace" font-size="10" text-anchor="middle">輕點黑／白，即時繪出今日脈動</text>`;
+      return;
+    }
+    let cur = 0;
+    const pts = [{ val: 0, pol: 'base', ts: dayTaps[0].data.ts }];
+    dayTaps.forEach(it => {
+      const step = it.data.mode === 'pure' ? 1 : Number(it.data.intensity);
+      cur += it.data.polarity === 'white' ? step : -step;
+      pts.push({ val: cur, pol: it.data.polarity, ts: it.data.ts });
+    });
+    let minV = 0, maxV = 0;
+    pts.forEach(p => { if (p.val < minV) minV = p.val; if (p.val > maxV) maxV = p.val; });
+    if (minV === maxV) { minV -= 1; maxV += 1; }
+    const padX = 12, padY = 10;
+    const yOf = v => padY + (H - padY * 2) - ((v - minV) / (maxV - minV)) * (H - padY * 2);
+    const xOf = i => pts.length === 1 ? W / 2 : padX + (i / (pts.length - 1)) * (W - padX * 2);
+    const zeroY = yOf(0).toFixed(1);
+    let poly = '';
+    pts.forEach((p, i) => {
+      const x = xOf(i).toFixed(1), y = yOf(p.val).toFixed(1);
+      if (i > 0) {
+        const prevY = yOf(pts[i - 1].val).toFixed(1);
+        poly += ` L ${x} ${prevY} L ${x} ${y}`;
+      } else {
+        poly = `M ${x} ${y}`;
+      }
+    });
+    let dots = '';
+    pts.forEach((p, i) => {
+      if (i === 0) return;
+      const x = xOf(i).toFixed(1), y = yOf(p.val).toFixed(1);
+      const isLast = i === pts.length - 1;
+      const fill = p.pol === 'white' ? '#F2F2F2' : '#141414';
+      const stroke = isLast ? '#E63946' : (p.pol === 'white' ? '#F2F2F2' : '#8E8E93');
+      dots += `<circle cx="${x}" cy="${y}" r="${isLast ? 3.8 : 2.6}" fill="${fill}" stroke="${stroke}" stroke-width="${isLast ? 1.8 : 1.2}" />`;
+    });
+    svgEl.innerHTML = `<line x1="${padX}" y1="${zeroY}" x2="${W - padX}" y2="${zeroY}" stroke="#2C2C2C" stroke-dasharray="3,3" />
+      <path d="${poly}" fill="none" stroke="#A5C4D4" stroke-width="1.6" stroke-linejoin="round" />${dots}`;
   }
   window.selectTapRole = function(id) {
     selectedRoleId = (selectedRoleId === id) ? null : id;
@@ -1694,6 +1836,12 @@
     return candles;
   }
 
+  window.setChartStream = function(stream) {
+    chartStream = (stream === 'hold') ? 'hold' : 'pure';
+    localStorage.setItem('snp_chart_stream_v1', chartStream);
+    selectedChartDate = null;
+    renderChartView();
+  };
   window.filterByRole = function(roleId) {
     chartFilterRoleId = roleId;
     renderChartView();
@@ -1704,6 +1852,13 @@
   };
 
   function renderChartView() {
+    const bCP = document.getElementById('tabChartPure');
+    const bCH = document.getElementById('tabChartHold');
+    const badge = document.getElementById('chartStreamBadge');
+    if (bCP) bCP.classList.toggle('active', chartStream === 'pure');
+    if (bCH) bCH.classList.toggle('active', chartStream === 'hold');
+    if (badge) badge.textContent = chartStream === 'pure' ? 'PURE TAP (+1/-1)' : 'AMPLITUDE';
+
     const roles = getRoles();
     const filterEl = document.getElementById('chartRoleFilter');
     filterEl.innerHTML = `<div class="role-chip ${!chartFilterRoleId ? 'selected' : ''}" onclick="filterByRole(null)">全部</div>` +
@@ -1713,7 +1868,7 @@
     const roleObj = roles.find(r => r.id === chartFilterRoleId);
     document.getElementById('chartFilterLabel').textContent = roleObj ? `過濾：${roleObj.name}` : '全部角色';
 
-    const allTaps = getTaps();
+    const allTaps = getTaps(chartStream);
     const filteredTaps = chartFilterRoleId ? allTaps.filter(it => it.data.roleId === chartFilterRoleId) : allTaps;
     const candles = buildDailyCandles(filteredTaps).slice(-20);
 
@@ -1794,9 +1949,28 @@
     svg.innerHTML = html;
 
     const selCandle = candles.find(c => c.date === selectedChartDate);
+    const fmt = v => chartStream === 'pure' ? Math.round(v) : v.toFixed(1);
     document.getElementById('selectedDaySummary').textContent = selCandle
-      ? `選定 ${selCandle.date}：開 ${selCandle.open.toFixed(1)} / 高 ${selCandle.high.toFixed(1)} / 低 ${selCandle.low.toFixed(1)} / 收 ${selCandle.close.toFixed(1)}（打點 ${selCandle.volume} 次）`
-      : '點擊任一日 K 棒，下方羅盤將高亮該日受力分布。';
+      ? `選定 ${selCandle.date}：開 ${fmt(selCandle.open)} / 高 ${fmt(selCandle.high)} / 低 ${fmt(selCandle.low)} / 收 ${fmt(selCandle.close)}（共 ${selCandle.volume} 次）`
+      : '點擊任一日 K 棒，下方羅盤將高亮該日受力分布與當日分時脈動。';
+
+    const targetDate = selectedChartDate || (candles.length ? candles[candles.length - 1].date : localDateStr(Date.now()));
+    const dayTaps = filteredTaps.filter(it => localDateStr(it.data.ts) === targetDate);
+    const intraEl = document.getElementById('chartDayIntraday');
+    if (intraEl) {
+      if (dayTaps.length > 0) {
+        intraEl.innerHTML = `<div class="intraday-mini" style="max-width:100%; margin-top:4px;">
+          <div class="intraday-mini-head">
+            <span>${targetDate} 分時脈動（${dayTaps.length} 筆）</span>
+            <span>${dayTaps.filter(t => t.data.polarity === 'white').length} 白 · ${dayTaps.filter(t => t.data.polarity === 'black').length} 黑</span>
+          </div>
+          <svg id="chartIntraSvg" viewBox="0 0 600 64" style="width:100%; height:64px; display:block;"></svg>
+        </div>`;
+        renderStepTickerSvg(document.getElementById('chartIntraSvg'), dayTaps, 600, 64);
+      } else {
+        intraEl.innerHTML = '';
+      }
+    }
 
     const radarTaps = selectedChartDate
       ? allTaps.filter(it => localDateStr(it.data.ts) === selectedChartDate)
@@ -2061,17 +2235,33 @@
   function renderMetrics(candles, allTaps) {
     const box = document.getElementById('metricsBox');
     const reviews = getReviews();
-    const avgRange = candles.length
-      ? (candles.reduce((s, c) => s + (c.high - c.low), 0) / candles.length).toFixed(1)
-      : '0.0';
     const recovered = candles.filter(c => c.low < c.open && c.close > c.low).length;
-    box.innerHTML = `
-      <div>記錄天數：<strong>${candles.length} 天</strong></div>
-      <div>總打點量：<strong>${allTaps.length} 次</strong></div>
-      <div>日均振幅：<strong>${avgRange}</strong></div>
-      <div>下影線收復：<strong>${recovered} 天</strong></div>
-      <div>已封存復盤：<strong>${reviews.length} 筆</strong></div>
-    `;
+    if (chartStream === 'pure') {
+      const wAll = allTaps.filter(it => it.data.polarity === 'white').length;
+      const bAll = allTaps.length - wAll;
+      const netAll = wAll - bAll;
+      const avgCount = candles.length ? (allTaps.length / candles.length).toFixed(1) : '0.0';
+      box.innerHTML = `
+        <div>數據流：<strong>純打點 (+1/-1)</strong></div>
+        <div>記錄天數：<strong>${candles.length} 天</strong></div>
+        <div>總打點數：<strong>${allTaps.length} 次</strong>（${wAll} 白 / ${bAll} 黑）</div>
+        <div>累計淨值：<strong>${netAll > 0 ? '+' : ''}${netAll}</strong></div>
+        <div>日均打點：<strong>${avgCount} 次/天</strong></div>
+        <div>下影線收復：<strong>${recovered} 天</strong></div>
+      `;
+    } else {
+      const avgRange = candles.length
+        ? (candles.reduce((s, c) => s + (c.high - c.low), 0) / candles.length).toFixed(1)
+        : '0.0';
+      box.innerHTML = `
+        <div>數據流：<strong>量尺消磁 (振幅)</strong></div>
+        <div>記錄天數：<strong>${candles.length} 天</strong></div>
+        <div>總打點量：<strong>${allTaps.length} 次</strong></div>
+        <div>日均振幅：<strong>${avgRange}</strong></div>
+        <div>下影線收復：<strong>${recovered} 天</strong></div>
+        <div>已封存復盤：<strong>${reviews.length} 筆</strong></div>
+      `;
+    }
   }
 
   // === MODULE 3: ? NEUTRAL TEAR & AI MIRROR ===
@@ -2360,15 +2550,20 @@
         const pol = Math.random() > 0.48 ? 'white' : 'black';
         const inten = Number((1 + Math.random() * 6).toFixed(1));
         const rid = roles[Math.floor(Math.random() * roles.length)].id;
-        const demoId = uid('demo');
-        itemsMap[demoId] = {
-          id: demoId, kind: 'tap', updatedAt: now, deleted: false, dirty: true,
-          data: { userId: activeUserId, ts, polarity: pol, intensity: inten, roleId: rid, note: 'demo' }
+        const demoHold = uid('demo');
+        itemsMap[demoHold] = {
+          id: demoHold, kind: 'tap', updatedAt: now, deleted: false, dirty: true,
+          data: { userId: activeUserId, mode: 'hold', ts, polarity: pol, intensity: inten, roleId: rid, note: 'demo' }
+        };
+        const demoPure = uid('demo');
+        itemsMap[demoPure] = {
+          id: demoPure, kind: 'tap', updatedAt: now, deleted: false, dirty: true,
+          data: { userId: activeUserId, mode: 'pure', ts: ts + 1000, polarity: pol, intensity: 1, roleId: rid, note: 'demo' }
         };
       }
     }
     saveLocal(); renderAll(); scheduleSync();
-    showToast('已生成 14 天模擬盤面');
+    showToast('已生成 14 天雙軌模擬盤面');
     switchTab('chart');
   };
 
@@ -2506,7 +2701,7 @@
   }
 
   loadLocal();
-  setHoldMode(holdMode);
+  setInputMode(inputMode);
   bindOrb('btnBlack', 'black');
   bindOrb('btnWhite', 'white');
   renderAll();
